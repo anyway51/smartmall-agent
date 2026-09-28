@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.smartmall.product.mapper.ProductMapper">
+
+    <select id="findOnSaleProducts" resultType="Product">
+        SELECT id, name, subtitle, description, status, created_at, updated_at
+        FROM product
+        WHERE status = 'ON_SALE'
+        <if test="keyword != null and keyword != ''">
+            AND (LOWER(name) LIKE CONCAT('%', LOWER(#{keyword}), '%')
+                OR LOWER(subtitle) LIKE CONCAT('%', LOWER(#{keyword}), '%'))
+        </if>
+        ORDER BY id
+    </select>
+
+    <select id="findOnSaleProductById" resultType="Product">
+        SELECT id, name, subtitle, description, status, created_at, updated_at
+        FROM product
+        WHERE id = #{id}
+          AND status = 'ON_SALE'
+    </select>
+
+    <select id="findActiveSkusByProductId" resultType="ProductSku">
+        SELECT id, product_id, sku_code, name, price, status, created_at, updated_at
+        FROM product_sku
+        WHERE product_id = #{productId}
+          AND status = 'ACTIVE'
+        ORDER BY id
+    </select>
+</mapper>
