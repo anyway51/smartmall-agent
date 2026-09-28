@@ -9,6 +9,7 @@
 
 # Java / Maven
 target/
+.m2/
 *.class
 *.jar
 *.war
@@ -47,4 +48,3 @@ application-local.yaml
 .DS_Store
 Thumbs.db
 Desktop.ini
-
