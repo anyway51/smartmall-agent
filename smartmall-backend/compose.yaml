@@ -1,0 +1,29 @@
+name: smartmall-qa
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: smartmall-mysql
+    restart: unless-stopped
+    ports:
+      - "${SMARTMALL_DB_PORT}:3306"
+    environment:
+      MYSQL_DATABASE: ${SMARTMALL_DB_NAME}
+      MYSQL_USER: ${SMARTMALL_DB_USERNAME}
+      MYSQL_PASSWORD: ${SMARTMALL_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${SMARTMALL_DB_ROOT_PASSWORD}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - smartmall-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  smartmall-mysql-data:
