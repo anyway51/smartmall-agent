@@ -1,0 +1,50 @@
+# IntelliJ IDEA / JetBrains
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# VS Code
+.vscode/
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+*.ear
+.mvn/timing.properties
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Test reports
+allure-results/
+allure-report/
+jmeter-results/
+
+# Runtime files
+logs/
+*.log
+*.pid
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.yaml
+**/application-local.yml
+**/application-local.yaml
+
+# Operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini
+
