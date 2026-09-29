@@ -11,5 +11,10 @@ spring:
 springdoc:
   api-docs:
     enabled: false
+
+smartmall:
+  security:
+    jwt-secret: smartmall-test-jwt-secret-must-be-at-least-32-bytes
+    jwt-expiration-seconds: 3600
   swagger-ui:
     enabled: false
