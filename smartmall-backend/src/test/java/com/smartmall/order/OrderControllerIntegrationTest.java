@@ -1,0 +1,139 @@
+package com.smartmall.order;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class OrderControllerIntegrationTest {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void resetInventory() {
+        jdbcTemplate.update("UPDATE inventory SET available_quantity = 20 WHERE sku_id = 1");
+        jdbcTemplate.update("UPDATE inventory SET available_quantity = 10 WHERE sku_id = 2");
+        jdbcTemplate.update("UPDATE inventory SET available_quantity = 5 WHERE sku_id = 3");
+    }
+
+    @Test
+    void shouldCreateOrderUsingDatabasePriceAndDeductInventory() throws Exception {
+        String token = registerAndGetToken("buyer");
+        String orderJson = objectMapper.writeValueAsString(Map.of("items", List.of(
+                Map.of("skuId", 1, "quantity", 2),
+                Map.of("skuId", 3, "quantity", 1))));
+
+        String response = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(orderJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"))
+                .andExpect(jsonPath("$.data.totalAmount").value(1497.00))
+                .andExpect(jsonPath("$.data.items", hasSize(2)))
+                .andExpect(jsonPath("$.data.items[0].unitPrice").value(399.00))
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode order = objectMapper.readTree(response).path("data");
+        Integer remaining = jdbcTemplate.queryForObject(
+                "SELECT available_quantity FROM inventory WHERE sku_id = 1", Integer.class);
+        Integer statusLogs = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM order_status_log WHERE order_id = ?", Integer.class, order.path("id").asLong());
+        org.assertj.core.api.Assertions.assertThat(remaining).isEqualTo(18);
+        org.assertj.core.api.Assertions.assertThat(statusLogs).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRollbackWholeOrderWhenOneSkuHasInsufficientStock() throws Exception {
+        String username = uniqueUsername("rollback");
+        String token = registerWithUsername(username);
+        Long userId = jdbcTemplate.queryForObject("SELECT id FROM app_user WHERE username = ?", Long.class, username);
+        Integer ordersBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM customer_order WHERE user_id = ?", Integer.class, userId);
+        String orderJson = objectMapper.writeValueAsString(Map.of("items", List.of(
+                Map.of("skuId", 1, "quantity", 2),
+                Map.of("skuId", 3, "quantity", 6))));
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(orderJson))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+
+        Integer skuOneRemaining = jdbcTemplate.queryForObject(
+                "SELECT available_quantity FROM inventory WHERE sku_id = 1", Integer.class);
+        Integer ordersAfter = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM customer_order WHERE user_id = ?", Integer.class, userId);
+        org.assertj.core.api.Assertions.assertThat(skuOneRemaining).isEqualTo(20);
+        org.assertj.core.api.Assertions.assertThat(ordersAfter).isEqualTo(ordersBefore);
+    }
+
+    @Test
+    void shouldListAndReadOnlyOwnOrders() throws Exception {
+        String ownerToken = registerAndGetToken("owner");
+        String otherToken = registerAndGetToken("other");
+        String createResponse = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("items", List.of(
+                                Map.of("skuId", 2, "quantity", 1))))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long orderId = objectMapper.readTree(createResponse).path("data").path("id").asLong();
+
+        mockMvc.perform(get("/api/v1/orders").header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(orderId));
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+    }
+
+    @Test
+    void shouldExposeInventoryAndProtectOrderCreation() throws Exception {
+        mockMvc.perform(get("/api/v1/inventory/skus/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.availableQuantity").value(20));
+        mockMvc.perform(post("/api/v1/orders").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"skuId\":1,\"quantity\":1}]}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private String registerAndGetToken(String prefix) throws Exception {
+        return registerWithUsername(uniqueUsername(prefix));
+    }
+
+    private String registerWithUsername(String username) throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", username, "password", "Password123", "displayName", "Order Tester"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).path("data").path("accessToken").asText();
+    }
+
+    private static String uniqueUsername(String prefix) {
+        return prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    }
+}

@@ -10,7 +10,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 当前处于 **V1：基础商城与基础自动化测试** 阶段。V1 先构建模块化单体，不提前拆分微服务，也不加入 Redis、RabbitMQ 和 Agent。
 
-当前进度：**V1-2 MySQL 与商品模块已完成**。
+当前进度：**V1-3 用户、库存和订单已完成**。
 
 目前已经具备：
 
@@ -18,9 +18,13 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - Docker Compose 隔离的 MySQL 数据库
 - Flyway 自动建表和初始化演示数据
 - MyBatis 商品与 SKU 查询
+- BCrypt 密码加密、JWT 登录鉴权
+- 库存查询与带库存条件的原子扣减
+- 创建订单、查询本人订单和数据权限隔离
+- 下单事务与库存不足整体回滚
 - 统一 API 响应、参数校验和异常处理
 - Swagger UI 接口文档
-- JUnit 单元测试和 Spring Boot 数据库集成测试
+- 15 个 JUnit/Spring Boot 自动化测试
 
 ## V1 目标
 
