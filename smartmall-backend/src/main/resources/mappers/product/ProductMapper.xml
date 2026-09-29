@@ -29,4 +29,17 @@
           AND status = 'ACTIVE'
         ORDER BY id
     </select>
+
+    <select id="findPurchasableSkuById" resultType="PurchasableSku">
+        SELECT ps.id AS sku_id,
+               p.id AS product_id,
+               p.name AS product_name,
+               ps.name AS sku_name,
+               ps.price
+        FROM product_sku ps
+        JOIN product p ON p.id = ps.product_id
+        WHERE ps.id = #{skuId}
+          AND ps.status = 'ACTIVE'
+          AND p.status = 'ON_SALE'
+    </select>
 </mapper>
