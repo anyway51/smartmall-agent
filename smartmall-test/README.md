@@ -1,0 +1,70 @@
+# SmartMall pytest 自动化测试
+
+这是 SmartMall-QA 的独立 Python 测试工程。它通过 HTTP 调用 Spring Boot 后端，并直接查询 MySQL 验证业务数据和事务结果。
+
+当前 V1-4 共包含 30 个测试，覆盖：
+
+- 健康检查
+- 注册、登录、密码哈希和参数校验
+- 商品、SKU 和库存查询
+- 创建订单、订单列表和订单详情
+- JWT 缺失、伪造 Token 和跨用户数据隔离
+- 库存不足时订单与库存整体回滚
+- HTTP 响应、MySQL 数据和库存日志断言
+- 唯一测试数据生成及定向清理
+
+## 在 PyCharm 中打开
+
+不需要复制文件。直接在 PyCharm 选择 `File -> Open`，打开本目录：
+
+```text
+C:\Users\Administrator\Documents\ChatGPT\Test&Dev\smartmall-test
+```
+
+项目已经创建好虚拟环境。首次打开后，在 `Settings -> Project -> Python Interpreter` 中选择：
+
+```text
+C:\Users\Administrator\Documents\ChatGPT\Test&Dev\smartmall-test\.venv\Scripts\python.exe
+```
+
+如果 `.venv` 不存在，可以在项目终端执行：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## 启动和执行顺序
+
+1. 启动 Docker Desktop，确认 `smartmall-qa` 中的 MySQL 容器正在运行。
+2. 在 IDEA 中运行 `SmartMallApplication`，确认 `http://localhost:8080/actuator/health` 返回 `UP`。
+3. 在 PyCharm 中右键 `tests` 目录，选择 `Run 'pytest in tests'`。
+
+也可以在 PyCharm Terminal 中执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+按类别执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -m security -v
+.\.venv\Scripts\python.exe -m pytest -m transaction -v
+.\.venv\Scripts\python.exe -m pytest -m db -v
+```
+
+## 工程结构
+
+```text
+smartmall-test/
+├── clients/       # API Client，对 requests 的业务封装
+├── config/        # 环境变量和测试配置
+├── tests/         # pytest 测试用例
+├── utils/         # 断言、数据工厂和数据库工具
+├── conftest.py    # fixture 与环境检查
+├── pytest.ini     # pytest 规则和 marker
+└── requirements.txt
+```
+
+本地配置保存在 `.env`，Git 只跟踪不含密码的 `.env.example`。测试用户使用唯一名称；测试结束后只删除本轮创建的数据，并恢复被用例修改过的库存，不会清空整张业务表。

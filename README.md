@@ -10,7 +10,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 当前处于 **V1：基础商城与基础自动化测试** 阶段。V1 先构建模块化单体，不提前拆分微服务，也不加入 Redis、RabbitMQ 和 Agent。
 
-当前进度：**V1-3 用户、库存和订单已完成**。
+当前进度：**V1-4 pytest 自动化测试已完成**。
 
 目前已经具备：
 
@@ -25,6 +25,10 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - 统一 API 响应、参数校验和异常处理
 - Swagger UI 接口文档
 - 15 个 JUnit/Spring Boot 自动化测试
+- 独立的 Python + pytest 自动化测试工程
+- API Client、fixture、参数化、鉴权与数据权限测试
+- MySQL 数据断言、事务回滚验证和测试数据清理
+- 30 个通过真实 HTTP 接口执行的 pytest 测试
 
 ## V1 目标
 
@@ -43,6 +47,8 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - Git 小步提交和版本标签
 
 详细范围和验收标准见 [docs/v1-scope.md](docs/v1-scope.md)。
+
+Python 测试工程的 PyCharm 配置和运行方式见 [smartmall-test/README.md](smartmall-test/README.md)。
 
 ## 版本路线
 
