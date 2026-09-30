@@ -19,8 +19,8 @@ public class OpenApiConfig {
                                 .scheme("bearer")
                                 .bearerFormat("JWT")))
                 .info(new Info()
-                .title("SmartMall-QA API")
-                .version("V1")
-                .description("SmartMall backend APIs for development and automated testing."));
+                        .title("SmartMall-QA API")
+                        .version("1.0.0")
+                        .description("SmartMall backend APIs for development and automated testing."));
     }
 }

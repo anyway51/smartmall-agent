@@ -1,6 +1,6 @@
 # smartmall-backend
 
-SmartMall-QA 的 Java/Spring Boot 后端。当前完成 V1-3：用户、库存和订单。
+SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v1.0.0`，已完成 V1 的基础商城交易链路。
 
 ## 当前技术栈
 
@@ -10,7 +10,7 @@ SmartMall-QA 的 Java/Spring Boot 后端。当前完成 V1-3：用户、库存�
 - MyBatis
 - Spring Security、BCrypt、JWT
 - OpenAPI、Swagger UI
-- JUnit 5、Spring Boot Test、MockMvc、H2
+- JUnit 5、Mockito、Spring Boot Test、MockMvc、H2
 
 ## 本地配置
 
@@ -54,7 +54,7 @@ Flyway 会在 Spring Boot 第一次连接数据库时自动创建表并写入演
 - Swagger UI：`http://localhost:8080/swagger-ui.html`
 - Actuator：`http://localhost:8080/actuator/health`
 
-## V1-3 交易接口
+## V1 交易接口
 
 - `POST /api/v1/auth/register`：注册并返回 JWT
 - `POST /api/v1/auth/login`：登录并返回 JWT
@@ -74,7 +74,9 @@ Flyway 会在 Spring Boot 第一次连接数据库时自动创建表并写入演
 .\mvnw.cmd test
 ```
 
-测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 15 个测试，覆盖商品、注册登录、鉴权、订单权限、库存扣减和事务回滚。
+测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 17 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品、注册登录、鉴权、订单权限、库存扣减和事务回滚。
+
+真实 HTTP 接口和 Docker MySQL 的端到端验证位于同级的 `smartmall-test` 工程，共有 30 个 pytest 测试。
 
 ## 停止数据库
 
