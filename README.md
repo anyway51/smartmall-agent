@@ -12,6 +12,8 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 当前稳定版本：**v1.0.0**。
 
+当前开发阶段：**V2-0 基础设施准备已完成**。Docker Compose 已加入 Redis 与 RabbitMQ，业务层的缓存、幂等、消息可靠性和最终一致性会在后续 V2 子版本逐步实现。
+
 目前已经具备：
 
 - Spring Boot Web 应用与健康检查
@@ -29,6 +31,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - API Client、fixture、参数化、鉴权与数据权限测试
 - MySQL 数据断言、事务回滚验证和测试数据清理
 - 30 个通过真实 HTTP 接口执行的 pytest 测试
+- Redis 与 RabbitMQ 的本地容器、健康检查和自动化连通性测试
 
 ## V1 目标
 
@@ -50,6 +53,8 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 Python 测试工程的 PyCharm 配置和运行方式见 [smartmall-test/README.md](smartmall-test/README.md)。
 
+V2 的子版本和验收边界见 [docs/v2-scope.md](docs/v2-scope.md)，本地基础设施说明见 [docs/v2-infrastructure.md](docs/v2-infrastructure.md)。
+
 V1 的最终测试结果、完成标准和已知限制见 [docs/v1.0.0-acceptance.md](docs/v1.0.0-acceptance.md)。
 
 ## 版本路线
@@ -62,6 +67,6 @@ V1 的最终测试结果、完成标准和已知限制见 [docs/v1.0.0-acceptanc
 - Maven 3.9+
 - Python 3.13
 - Docker Desktop + Docker Compose
-- MySQL 使用 Docker 容器，不依赖本机数据库
+- MySQL、Redis、RabbitMQ 使用 Docker 容器，不依赖本机服务
 
 > 本机已有 MySQL 5.7 占用默认端口，因此项目容器计划映射到 `localhost:3307`，避免影响已有数据和服务。

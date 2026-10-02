@@ -1,8 +1,8 @@
 # SmartMall pytest 自动化测试
 
-这是 SmartMall-QA 的独立 Python 测试工程。它通过 HTTP 调用 Spring Boot 后端，并直接查询 MySQL 验证业务数据和事务结果。
+这是 SmartMall-QA 的独立 Python 测试工程。它通过 HTTP 调用 Spring Boot 后端，并直接连接 MySQL、Redis 和 RabbitMQ 验证业务数据与基础设施行为。
 
-当前 V1-4 共包含 30 个测试，覆盖：
+V1 已有 30 个业务测试；V2-0 追加 3 个基础设施测试，覆盖：
 
 - 健康检查
 - 注册、登录、密码哈希和参数校验
@@ -12,6 +12,9 @@
 - 库存不足时订单与库存整体回滚
 - HTTP 响应、MySQL 数据和库存日志断言
 - 唯一测试数据生成及定向清理
+- Actuator 中 MySQL、Redis、RabbitMQ 的健康状态
+- Redis 临时 key 写入、读取和清理
+- RabbitMQ 自动删除临时队列的消息收发
 
 ## 在 PyCharm 中打开
 
@@ -36,7 +39,7 @@ python -m venv .venv
 
 ## 启动和执行顺序
 
-1. 启动 Docker Desktop，确认 `smartmall-qa` 中的 MySQL 容器正在运行。
+1. 启动 Docker Desktop，确认 `smartmall-qa` 中的 MySQL、Redis、RabbitMQ 容器正在运行。
 2. 在 IDEA 中运行 `SmartMallApplication`，确认 `http://localhost:8080/actuator/health` 返回 `UP`。
 3. 在 PyCharm 中右键 `tests` 目录，选择 `Run 'pytest in tests'`。
 
@@ -52,6 +55,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -m security -v
 .\.venv\Scripts\python.exe -m pytest -m transaction -v
 .\.venv\Scripts\python.exe -m pytest -m db -v
+.\.venv\Scripts\python.exe -m pytest -m infrastructure -v
 ```
 
 ## 工程结构

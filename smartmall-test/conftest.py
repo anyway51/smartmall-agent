@@ -3,6 +3,9 @@ from typing import Any
 
 import pytest
 import requests
+import pika
+from pika.adapters.blocking_connection import BlockingConnection
+from redis import Redis
 
 from clients.auth_client import AuthClient
 from clients.inventory_client import InventoryClient
@@ -33,8 +36,63 @@ def db(settings: Settings) -> Iterator[DatabaseClient]:
     client.close()
 
 
+@pytest.fixture(scope="session")
+def redis_client(settings: Settings) -> Iterator[Redis]:
+    client = Redis(
+        host=settings.redis_host,
+        port=settings.redis_port,
+        password=settings.redis_password,
+        db=settings.redis_db,
+        decode_responses=True,
+        socket_connect_timeout=settings.http_timeout,
+        socket_timeout=settings.http_timeout,
+    )
+    try:
+        client.ping()
+    except Exception as exception:
+        pytest.fail(
+            f"Cannot connect to SmartMall Redis at {settings.redis_host}:{settings.redis_port}. "
+            f"Start Docker Desktop and smartmall-redis first. Original error: {exception}",
+            pytrace=False,
+        )
+    yield client
+    client.close()
+
+
+@pytest.fixture(scope="session")
+def rabbit_connection(settings: Settings) -> Iterator[BlockingConnection]:
+    parameters = pika.ConnectionParameters(
+        host=settings.rabbitmq_host,
+        port=settings.rabbitmq_port,
+        virtual_host=settings.rabbitmq_vhost,
+        credentials=pika.PlainCredentials(
+            settings.rabbitmq_username,
+            settings.rabbitmq_password,
+        ),
+        socket_timeout=settings.http_timeout,
+        blocked_connection_timeout=settings.http_timeout,
+    )
+    try:
+        connection = pika.BlockingConnection(parameters)
+    except pika.exceptions.AMQPError as exception:
+        pytest.fail(
+            f"Cannot connect to SmartMall RabbitMQ at "
+            f"{settings.rabbitmq_host}:{settings.rabbitmq_port}. "
+            f"Start Docker Desktop and smartmall-rabbitmq first. Original error: {exception}",
+            pytrace=False,
+        )
+    yield connection
+    if connection.is_open:
+        connection.close()
+
+
 @pytest.fixture(scope="session", autouse=True)
-def verify_test_environment(settings: Settings, db: DatabaseClient) -> None:
+def verify_test_environment(
+    settings: Settings,
+    db: DatabaseClient,
+    redis_client: Redis,
+    rabbit_connection: BlockingConnection,
+) -> None:
     try:
         response = requests.get(
             f"{settings.base_url}/actuator/health",
@@ -52,6 +110,8 @@ def verify_test_environment(settings: Settings, db: DatabaseClient) -> None:
             pytrace=False,
         )
     assert db.scalar("SELECT 1") == 1
+    assert redis_client.ping()
+    assert rabbit_connection.is_open
 
 
 @pytest.fixture(scope="session")

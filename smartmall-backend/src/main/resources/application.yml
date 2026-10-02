@@ -15,6 +15,20 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  data:
+    redis:
+      host: ${SMARTMALL_REDIS_HOST:localhost}
+      port: ${SMARTMALL_REDIS_PORT:6379}
+      password: ${SMARTMALL_REDIS_PASSWORD}
+      connect-timeout: 2s
+      timeout: 2s
+  rabbitmq:
+    host: ${SMARTMALL_RABBITMQ_HOST:localhost}
+    port: ${SMARTMALL_RABBITMQ_PORT:5672}
+    username: ${SMARTMALL_RABBITMQ_USERNAME}
+    password: ${SMARTMALL_RABBITMQ_PASSWORD}
+    virtual-host: ${SMARTMALL_RABBITMQ_VHOST:smartmall}
+    connection-timeout: 3s
 
 mybatis:
   mapper-locations: classpath:mappers/**/*.xml
@@ -35,6 +49,9 @@ management:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      show-details: always
 
 smartmall:
   security:

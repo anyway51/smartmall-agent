@@ -19,6 +19,16 @@ class Settings:
     db_name: str
     db_username: str
     db_password: str
+    redis_host: str
+    redis_port: int
+    redis_password: str
+    redis_db: int
+    rabbitmq_host: str
+    rabbitmq_port: int
+    rabbitmq_management_port: int
+    rabbitmq_username: str
+    rabbitmq_password: str
+    rabbitmq_vhost: str
 
 
 @lru_cache
@@ -31,4 +41,16 @@ def get_settings() -> Settings:
         db_name=os.getenv("SMARTMALL_TEST_DB_NAME", "smartmall"),
         db_username=os.getenv("SMARTMALL_TEST_DB_USERNAME", "smartmall"),
         db_password=os.getenv("SMARTMALL_TEST_DB_PASSWORD", ""),
+        redis_host=os.getenv("SMARTMALL_TEST_REDIS_HOST", "127.0.0.1"),
+        redis_port=int(os.getenv("SMARTMALL_TEST_REDIS_PORT", "6379")),
+        redis_password=os.getenv("SMARTMALL_TEST_REDIS_PASSWORD", ""),
+        redis_db=int(os.getenv("SMARTMALL_TEST_REDIS_DB", "0")),
+        rabbitmq_host=os.getenv("SMARTMALL_TEST_RABBITMQ_HOST", "127.0.0.1"),
+        rabbitmq_port=int(os.getenv("SMARTMALL_TEST_RABBITMQ_PORT", "5672")),
+        rabbitmq_management_port=int(
+            os.getenv("SMARTMALL_TEST_RABBITMQ_MANAGEMENT_PORT", "15672")
+        ),
+        rabbitmq_username=os.getenv("SMARTMALL_TEST_RABBITMQ_USERNAME", "smartmall"),
+        rabbitmq_password=os.getenv("SMARTMALL_TEST_RABBITMQ_PASSWORD", ""),
+        rabbitmq_vhost=os.getenv("SMARTMALL_TEST_RABBITMQ_VHOST", "smartmall"),
     )

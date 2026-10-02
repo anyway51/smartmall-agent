@@ -8,8 +8,9 @@
 - JUnit、Mockito、Spring Boot Test
 - Python、requests、pytest
 
-## V2：缓存、消息与一致性
+## V2：缓存、消息与一致性（进行中，V2-0 已完成）
 
+- Docker Compose 中的 Redis、RabbitMQ 与基础设施验收
 - Redis 商品缓存
 - 防重复提交与并发库存
 - RabbitMQ 支付事件
