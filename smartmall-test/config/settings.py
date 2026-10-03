@@ -23,6 +23,10 @@ class Settings:
     redis_port: int
     redis_password: str
     redis_db: int
+    product_cache_key_prefix: str
+    product_cache_ttl_seconds: int
+    product_cache_ttl_jitter_seconds: int
+    product_cache_null_ttl_seconds: int
     rabbitmq_host: str
     rabbitmq_port: int
     rabbitmq_management_port: int
@@ -45,6 +49,19 @@ def get_settings() -> Settings:
         redis_port=int(os.getenv("SMARTMALL_TEST_REDIS_PORT", "6379")),
         redis_password=os.getenv("SMARTMALL_TEST_REDIS_PASSWORD", ""),
         redis_db=int(os.getenv("SMARTMALL_TEST_REDIS_DB", "0")),
+        product_cache_key_prefix=os.getenv(
+            "SMARTMALL_TEST_PRODUCT_CACHE_KEY_PREFIX",
+            "smartmall:product:detail:",
+        ),
+        product_cache_ttl_seconds=int(
+            os.getenv("SMARTMALL_TEST_PRODUCT_CACHE_TTL_SECONDS", "300")
+        ),
+        product_cache_ttl_jitter_seconds=int(
+            os.getenv("SMARTMALL_TEST_PRODUCT_CACHE_TTL_JITTER_SECONDS", "60")
+        ),
+        product_cache_null_ttl_seconds=int(
+            os.getenv("SMARTMALL_TEST_PRODUCT_CACHE_NULL_TTL_SECONDS", "30")
+        ),
         rabbitmq_host=os.getenv("SMARTMALL_TEST_RABBITMQ_HOST", "127.0.0.1"),
         rabbitmq_port=int(os.getenv("SMARTMALL_TEST_RABBITMQ_PORT", "5672")),
         rabbitmq_management_port=int(

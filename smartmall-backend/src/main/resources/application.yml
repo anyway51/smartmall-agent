@@ -57,3 +57,10 @@ smartmall:
   security:
     jwt-secret: ${SMARTMALL_JWT_SECRET}
     jwt-expiration-seconds: ${SMARTMALL_JWT_EXPIRATION_SECONDS:3600}
+  cache:
+    product:
+      enabled: ${SMARTMALL_PRODUCT_CACHE_ENABLED:true}
+      key-prefix: ${SMARTMALL_PRODUCT_CACHE_KEY_PREFIX:smartmall:product:detail:}
+      ttl: ${SMARTMALL_PRODUCT_CACHE_TTL:5m}
+      ttl-jitter: ${SMARTMALL_PRODUCT_CACHE_TTL_JITTER:1m}
+      null-ttl: ${SMARTMALL_PRODUCT_CACHE_NULL_TTL:30s}

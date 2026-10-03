@@ -25,3 +25,6 @@ smartmall:
   security:
     jwt-secret: smartmall-test-jwt-secret-must-be-at-least-32-bytes
     jwt-expiration-seconds: 3600
+  cache:
+    product:
+      enabled: false

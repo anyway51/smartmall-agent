@@ -12,7 +12,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 当前稳定版本：**v1.0.0**。
 
-当前开发阶段：**V2-0 基础设施准备已完成**。Docker Compose 已加入 Redis 与 RabbitMQ，业务层的缓存、幂等、消息可靠性和最终一致性会在后续 V2 子版本逐步实现。
+当前开发阶段：**V2-1 商品缓存已完成**。商品详情使用 Redis Cache Aside，并加入 TTL 随机化、空值缓存和 Redis 故障降级；订单幂等和并发控制会在 V2-2 实现。
 
 目前已经具备：
 
@@ -26,12 +26,13 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - 下单事务与库存不足整体回滚
 - 统一 API 响应、参数校验和异常处理
 - Swagger UI 接口文档
-- 17 个 JUnit、Mockito 和 Spring Boot 自动化测试
+- 27 个 JUnit、Mockito 和 Spring Boot 自动化测试
 - 独立的 Python + pytest 自动化测试工程
 - API Client、fixture、参数化、鉴权与数据权限测试
 - MySQL 数据断言、事务回滚验证和测试数据清理
-- 30 个通过真实 HTTP 接口执行的 pytest 测试
+- 37 个通过真实 HTTP、MySQL、Redis 和 RabbitMQ 执行的 pytest 测试
 - Redis 与 RabbitMQ 的本地容器、健康检查和自动化连通性测试
+- Redis 商品详情缓存、缓存穿透保护、随机 TTL 和故障降级
 
 ## V1 目标
 
