@@ -2,6 +2,7 @@ package com.smartmall.product.service;
 
 import com.smartmall.common.exception.ResourceNotFoundException;
 import com.smartmall.product.cache.ProductCacheLookup;
+import com.smartmall.product.cache.ProductCacheRebuildLock;
 import com.smartmall.product.cache.ProductCacheService;
 import com.smartmall.product.dto.ProductDetailResponse;
 import com.smartmall.product.dto.ProductSummaryResponse;
@@ -19,10 +20,15 @@ public class ProductService {
 
     private final ProductMapper productMapper;
     private final ProductCacheService productCacheService;
+    private final ProductCacheRebuildLock productCacheRebuildLock;
 
-    public ProductService(ProductMapper productMapper, ProductCacheService productCacheService) {
+    public ProductService(
+            ProductMapper productMapper,
+            ProductCacheService productCacheService,
+            ProductCacheRebuildLock productCacheRebuildLock) {
         this.productMapper = productMapper;
         this.productCacheService = productCacheService;
+        this.productCacheRebuildLock = productCacheRebuildLock;
     }
 
     public List<ProductSummaryResponse> findProducts(String keyword) {
@@ -44,9 +50,29 @@ public class ProductService {
             throw productNotFound(productId);
         }
 
+        return productCacheRebuildLock.execute(
+                productId,
+                () -> rebuildAfterDoubleCheck(productId),
+                () -> loadFromMySql(productId, false));
+    }
+
+    private ProductDetailResponse rebuildAfterDoubleCheck(long productId) {
+        ProductCacheLookup secondLookup = productCacheService.get(productId);
+        if (secondLookup.status() == ProductCacheLookup.Status.HIT) {
+            return secondLookup.product();
+        }
+        if (secondLookup.status() == ProductCacheLookup.Status.NEGATIVE_HIT) {
+            throw productNotFound(productId);
+        }
+        return loadFromMySql(productId, true);
+    }
+
+    private ProductDetailResponse loadFromMySql(long productId, boolean populateCache) {
         Product product = productMapper.findOnSaleProductById(productId).orElse(null);
         if (product == null) {
-            productCacheService.putNotFound(productId);
+            if (populateCache) {
+                productCacheService.putNotFound(productId);
+            }
             throw productNotFound(productId);
         }
 
@@ -64,7 +90,9 @@ public class ProductService {
                 product.getSubtitle(),
                 product.getDescription(),
                 skus);
-        productCacheService.put(response);
+        if (populateCache) {
+            productCacheService.put(response);
+        }
         return response;
     }
 

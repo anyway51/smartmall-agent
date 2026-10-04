@@ -3,8 +3,10 @@
 <mapper namespace="com.smartmall.order.mapper.OrderMapper">
 
     <insert id="insertOrder" parameterType="CustomerOrder" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO customer_order (order_no, user_id, status, total_amount)
-        VALUES (#{orderNo}, #{userId}, #{status}, #{totalAmount})
+        INSERT INTO customer_order
+            (order_no, user_id, status, total_amount, idempotency_key, request_hash)
+        VALUES
+            (#{orderNo}, #{userId}, #{status}, #{totalAmount}, #{idempotencyKey}, #{requestHash})
     </insert>
 
     <insert id="insertItem" parameterType="OrderItem" useGeneratedKeys="true" keyProperty="id">
@@ -27,17 +29,27 @@
     </insert>
 
     <select id="findByUserId" resultType="CustomerOrder">
-        SELECT id, order_no, user_id, status, total_amount, created_at, updated_at
+        SELECT id, order_no, user_id, status, total_amount,
+               idempotency_key, request_hash, created_at, updated_at
         FROM customer_order
         WHERE user_id = #{userId}
         ORDER BY id DESC
     </select>
 
     <select id="findByIdAndUserId" resultType="CustomerOrder">
-        SELECT id, order_no, user_id, status, total_amount, created_at, updated_at
+        SELECT id, order_no, user_id, status, total_amount,
+               idempotency_key, request_hash, created_at, updated_at
         FROM customer_order
         WHERE id = #{id}
           AND user_id = #{userId}
+    </select>
+
+    <select id="findByUserIdAndIdempotencyKey" resultType="CustomerOrder">
+        SELECT id, order_no, user_id, status, total_amount,
+               idempotency_key, request_hash, created_at, updated_at
+        FROM customer_order
+        WHERE user_id = #{userId}
+          AND idempotency_key = #{idempotencyKey}
     </select>
 
     <select id="findItemsByOrderId" resultType="OrderItem">

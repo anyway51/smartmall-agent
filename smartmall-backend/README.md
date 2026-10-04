@@ -1,13 +1,13 @@
 # smartmall-backend
 
-SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v1.0.0`，当前开发版本为 `2.0.0-SNAPSHOT`，已完成 V2-0 基础设施准备。
+SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v1.0.0`，当前开发版本为 `2.0.0-SNAPSHOT`，已完成 V2-2 幂等与并发控制。
 
 ## 当前技术栈
 
 - Java 17、Spring Boot 3.5
 - Maven
 - MySQL、Flyway
-- Redis、RabbitMQ
+- Redis、Redisson、RabbitMQ
 - MyBatis
 - Spring Security、BCrypt、JWT
 - OpenAPI、Swagger UI
@@ -63,13 +63,17 @@ Flyway 会在 Spring Boot 第一次连接数据库时自动创建表并写入演
 - `POST /api/v1/auth/login`：登录并返回 JWT
 - `GET /api/v1/users/me`：查询当前用户
 - `GET /api/v1/inventory/skus/{skuId}`：查询库存
-- `POST /api/v1/orders`：创建订单并扣减库存
+- `POST /api/v1/orders`：携带 `Idempotency-Key` 创建订单并扣减库存
 - `GET /api/v1/orders`：查询本人订单
 - `GET /api/v1/orders/{orderId}`：查询本人订单详情
 
 在 Swagger 中先调用注册或登录接口，复制响应中的 `accessToken`，再点击页面右上角 `Authorize`，粘贴 Token（不需要手工添加 `Bearer `），即可调用带锁图标的用户和订单接口。
 
-订单价格从数据库读取，客户端不能指定价格。库存使用带条件的 SQL 原子扣减；任意 SKU 库存不足时，整个数据库事务回滚，不留下订单，也不会错误扣减其他 SKU。
+创建订单必须携带 8～100 位的 `Idempotency-Key` 请求头。一次新的用户操作使用新 Key；网络重试必须复用原 Key。第一次成功创建返回 `201`，相同 Key 和相同请求内容的重试返回原订单与 `200`；同一个 Key 改变请求内容返回 `409 IDEMPOTENCY_KEY_REUSED`。
+
+订单幂等使用 Redis `SET NX` 抢占处理资格，并记录 `PROCESSING/COMPLETED` 状态；请求内容以 SHA-256 摘要绑定幂等键。MySQL 的 `(user_id, idempotency_key)` 唯一索引是 Redis 异常时的最终防线。失败处理使用 Lua 比较持有者后再删除 Redis 状态，避免误删其他请求。
+
+商品详情缓存未命中时使用 Redisson `RLock` 控制热点 Key 重建，并在获得锁后再次检查缓存。锁等待或 Redis 异常时会有界降级到 MySQL。订单价格仍从数据库读取，库存仍使用带条件的 SQL 原子扣减；任意 SKU 库存不足时，整个数据库事务回滚。
 
 ## 执行测试
 
@@ -77,7 +81,7 @@ Flyway 会在 Spring Boot 第一次连接数据库时自动创建表并写入演
 .\mvnw.cmd test
 ```
 
-测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 17 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品、注册登录、鉴权、订单权限、库存扣减和事务回滚。
+测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 39 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减和事务回滚。
 
 真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-0 增加了基础设施健康、Redis 往返和 RabbitMQ 临时队列收发测试。
 

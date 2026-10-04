@@ -21,14 +21,15 @@ class BaseClient:
         token: str | None = None,
         params: dict[str, Any] | None = None,
         json: Any = None,
+        headers: dict[str, str] | None = None,
     ) -> requests.Response:
-        headers = {}
+        request_headers = dict(headers or {})
         if token:
-            headers["Authorization"] = f"Bearer {token}"
+            request_headers["Authorization"] = f"Bearer {token}"
         return self.session.request(
             method=method,
             url=f"{self.base_url}{path}",
-            headers=headers,
+            headers=request_headers,
             params=params,
             json=json,
             timeout=self.timeout,
@@ -37,5 +38,12 @@ class BaseClient:
     def get(self, path: str, *, token: str | None = None, params: dict | None = None):
         return self.request("GET", path, token=token, params=params)
 
-    def post(self, path: str, *, token: str | None = None, json: Any = None):
-        return self.request("POST", path, token=token, json=json)
+    def post(
+        self,
+        path: str,
+        *,
+        token: str | None = None,
+        json: Any = None,
+        headers: dict[str, str] | None = None,
+    ):
+        return self.request("POST", path, token=token, json=json, headers=headers)

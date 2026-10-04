@@ -27,6 +27,7 @@ class Settings:
     product_cache_ttl_seconds: int
     product_cache_ttl_jitter_seconds: int
     product_cache_null_ttl_seconds: int
+    order_idempotency_key_prefix: str
     rabbitmq_host: str
     rabbitmq_port: int
     rabbitmq_management_port: int
@@ -61,6 +62,10 @@ def get_settings() -> Settings:
         ),
         product_cache_null_ttl_seconds=int(
             os.getenv("SMARTMALL_TEST_PRODUCT_CACHE_NULL_TTL_SECONDS", "30")
+        ),
+        order_idempotency_key_prefix=os.getenv(
+            "SMARTMALL_TEST_ORDER_IDEMPOTENCY_KEY_PREFIX",
+            "smartmall:order:idempotency:",
         ),
         rabbitmq_host=os.getenv("SMARTMALL_TEST_RABBITMQ_HOST", "127.0.0.1"),
         rabbitmq_port=int(os.getenv("SMARTMALL_TEST_RABBITMQ_PORT", "5672")),

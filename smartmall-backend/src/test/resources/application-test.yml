@@ -22,9 +22,16 @@ management:
       enabled: false
 
 smartmall:
+  redis:
+    redisson:
+      enabled: false
   security:
     jwt-secret: smartmall-test-jwt-secret-must-be-at-least-32-bytes
     jwt-expiration-seconds: 3600
   cache:
     product:
+      enabled: false
+      rebuild-lock-enabled: false
+  order:
+    idempotency:
       enabled: false

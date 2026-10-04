@@ -2,72 +2,67 @@ package com.smartmall.order.service;
 
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.common.exception.ResourceNotFoundException;
-import com.smartmall.inventory.model.Inventory;
-import com.smartmall.inventory.service.InventoryService;
 import com.smartmall.order.dto.CreateOrderRequest;
-import com.smartmall.order.dto.OrderItemRequest;
+import com.smartmall.order.dto.OrderCreationResult;
 import com.smartmall.order.dto.OrderItemResponse;
 import com.smartmall.order.dto.OrderResponse;
+import com.smartmall.order.idempotency.OrderIdempotencyDecision;
+import com.smartmall.order.idempotency.OrderIdempotencyProperties;
+import com.smartmall.order.idempotency.OrderIdempotencyService;
+import com.smartmall.order.idempotency.OrderRequestHasher;
 import com.smartmall.order.mapper.OrderMapper;
 import com.smartmall.order.model.CustomerOrder;
-import com.smartmall.order.model.OrderItem;
-import com.smartmall.product.mapper.ProductMapper;
-import com.smartmall.product.model.PurchasableSku;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class OrderService {
 
     private final OrderMapper orderMapper;
-    private final ProductMapper productMapper;
-    private final InventoryService inventoryService;
+    private final OrderTransactionService orderTransactionService;
+    private final OrderIdempotencyService idempotencyService;
+    private final OrderIdempotencyProperties idempotencyProperties;
+    private final OrderRequestHasher requestHasher;
 
-    public OrderService(OrderMapper orderMapper, ProductMapper productMapper, InventoryService inventoryService) {
+    public OrderService(
+            OrderMapper orderMapper,
+            OrderTransactionService orderTransactionService,
+            OrderIdempotencyService idempotencyService,
+            OrderIdempotencyProperties idempotencyProperties,
+            OrderRequestHasher requestHasher) {
         this.orderMapper = orderMapper;
-        this.productMapper = productMapper;
-        this.inventoryService = inventoryService;
+        this.orderTransactionService = orderTransactionService;
+        this.idempotencyService = idempotencyService;
+        this.idempotencyProperties = idempotencyProperties;
+        this.requestHasher = requestHasher;
     }
 
-    @Transactional
-    public OrderResponse create(long userId, CreateOrderRequest request) {
-        rejectDuplicateSkus(request.items());
-        List<PreparedItem> preparedItems = request.items().stream().map(this::prepareItem).toList();
-        BigDecimal totalAmount = preparedItems.stream()
-                .map(PreparedItem::lineAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        CustomerOrder order = new CustomerOrder();
-        order.setOrderNo(newOrderNo());
-        order.setUserId(userId);
-        order.setStatus("PENDING_PAYMENT");
-        order.setTotalAmount(totalAmount);
-        orderMapper.insertOrder(order);
-
-        for (PreparedItem prepared : preparedItems) {
-            if (!inventoryService.deductIfAvailable(prepared.sku().getSkuId(), prepared.quantity())) {
-                throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
-                        "Insufficient stock for SKU " + prepared.sku().getSkuId());
-            }
-            Inventory remaining = inventoryService.requireInventory(prepared.sku().getSkuId());
-            int quantityAfter = remaining.getAvailableQuantity();
-            int quantityBefore = quantityAfter + prepared.quantity();
-            OrderItem item = toOrderItem(order.getId(), prepared);
-            orderMapper.insertItem(item);
-            orderMapper.insertInventoryLog(prepared.sku().getSkuId(), order.getId(), -prepared.quantity(),
-                    quantityBefore, quantityAfter, "ORDER_DEDUCT");
+    public OrderCreationResult create(
+            long userId,
+            String idempotencyKey,
+            CreateOrderRequest request) {
+        String requestHash = requestHasher.hash(request);
+        Optional<OrderCreationResult> stored = findStoredResult(userId, idempotencyKey, requestHash);
+        if (stored.isPresent()) {
+            return stored.get();
         }
-        orderMapper.insertStatusLog(order.getId(), null, "PENDING_PAYMENT", "Order created");
-        return getById(userId, order.getId());
+
+        OrderIdempotencyDecision reservation = idempotencyService.begin(
+                userId, idempotencyKey, requestHash);
+        return switch (reservation.status()) {
+            case CONFLICT -> throw keyReused();
+            case COMPLETED -> new OrderCreationResult(
+                    getById(userId, reservation.orderId()), true);
+            case PROCESSING -> awaitResult(userId, idempotencyKey, requestHash, request);
+            case ACQUIRED, BYPASS -> createReserved(
+                    userId, idempotencyKey, requestHash, request, reservation);
+            case ABSENT -> create(userId, idempotencyKey, request);
+        };
     }
 
     public List<OrderResponse> list(long userId) {
@@ -80,11 +75,82 @@ public class OrderService {
         return toResponse(order);
     }
 
-    private PreparedItem prepareItem(OrderItemRequest request) {
-        PurchasableSku sku = productMapper.findPurchasableSkuById(request.skuId())
-                .orElseThrow(() -> new ResourceNotFoundException("SKU_NOT_FOUND", "Purchasable SKU was not found"));
-        inventoryService.requireInventory(request.skuId());
-        return new PreparedItem(sku, request.quantity(), sku.getPrice().multiply(BigDecimal.valueOf(request.quantity())));
+    private OrderCreationResult createReserved(
+            long userId,
+            String idempotencyKey,
+            String requestHash,
+            CreateOrderRequest request,
+            OrderIdempotencyDecision reservation) {
+        try {
+            long orderId = orderTransactionService.create(
+                    userId, idempotencyKey, requestHash, request);
+            idempotencyService.complete(reservation, orderId);
+            return new OrderCreationResult(getById(userId, orderId), false);
+        } catch (DuplicateKeyException exception) {
+            idempotencyService.release(reservation);
+            return findStoredResult(userId, idempotencyKey, requestHash)
+                    .orElseThrow(() -> exception);
+        } catch (RuntimeException exception) {
+            idempotencyService.release(reservation);
+            throw exception;
+        }
+    }
+
+    private OrderCreationResult awaitResult(
+            long userId,
+            String idempotencyKey,
+            String requestHash,
+            CreateOrderRequest request) {
+        long deadline = System.nanoTime() + idempotencyProperties.getWaitTimeout().toNanos();
+        while (System.nanoTime() < deadline) {
+            Optional<OrderCreationResult> stored = findStoredResult(userId, idempotencyKey, requestHash);
+            if (stored.isPresent()) {
+                return stored.get();
+            }
+
+            OrderIdempotencyDecision state = idempotencyService.inspect(
+                    userId, idempotencyKey, requestHash);
+            if (state.status() == OrderIdempotencyDecision.Status.CONFLICT) {
+                throw keyReused();
+            }
+            if (state.status() == OrderIdempotencyDecision.Status.COMPLETED) {
+                return new OrderCreationResult(getById(userId, state.orderId()), true);
+            }
+            if (state.status() == OrderIdempotencyDecision.Status.ABSENT
+                    || state.status() == OrderIdempotencyDecision.Status.BYPASS) {
+                return create(userId, idempotencyKey, request);
+            }
+            try {
+                TimeUnit.MILLISECONDS.sleep(idempotencyProperties.getPollInterval().toMillis());
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        throw new BusinessException(
+                HttpStatus.CONFLICT,
+                "ORDER_REQUEST_IN_PROGRESS",
+                "An order with this Idempotency-Key is still being processed; retry later");
+    }
+
+    private Optional<OrderCreationResult> findStoredResult(
+            long userId,
+            String idempotencyKey,
+            String requestHash) {
+        return orderMapper.findByUserIdAndIdempotencyKey(userId, idempotencyKey)
+                .map(order -> {
+                    if (!requestHash.equals(order.getRequestHash())) {
+                        throw keyReused();
+                    }
+                    return new OrderCreationResult(toResponse(order), true);
+                });
+    }
+
+    private BusinessException keyReused() {
+        return new BusinessException(
+                HttpStatus.CONFLICT,
+                "IDEMPOTENCY_KEY_REUSED",
+                "The Idempotency-Key was already used for a different order request");
     }
 
     private OrderResponse toResponse(CustomerOrder order) {
@@ -94,33 +160,5 @@ public class OrderService {
                 .toList();
         return new OrderResponse(order.getId(), order.getOrderNo(), order.getStatus(), order.getTotalAmount(),
                 order.getCreatedAt(), items);
-    }
-
-    private static OrderItem toOrderItem(long orderId, PreparedItem prepared) {
-        OrderItem item = new OrderItem();
-        item.setOrderId(orderId);
-        item.setProductId(prepared.sku().getProductId());
-        item.setSkuId(prepared.sku().getSkuId());
-        item.setProductName(prepared.sku().getProductName());
-        item.setSkuName(prepared.sku().getSkuName());
-        item.setUnitPrice(prepared.sku().getPrice());
-        item.setQuantity(prepared.quantity());
-        item.setLineAmount(prepared.lineAmount());
-        return item;
-    }
-
-    private static void rejectDuplicateSkus(List<OrderItemRequest> items) {
-        Set<Long> skuIds = new HashSet<>();
-        if (items.stream().anyMatch(item -> !skuIds.add(item.skuId()))) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "DUPLICATE_SKU", "Each SKU may appear only once");
-        }
-    }
-
-    private static String newOrderNo() {
-        return "SM" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
-                + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-    }
-
-    private record PreparedItem(PurchasableSku sku, int quantity, BigDecimal lineAmount) {
     }
 }

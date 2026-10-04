@@ -47,6 +47,7 @@ class OrderControllerIntegrationTest {
 
         String response = mockMvc.perform(post("/api/v1/orders")
                         .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(orderJson))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("PENDING_PAYMENT"))
@@ -77,6 +78,7 @@ class OrderControllerIntegrationTest {
 
         mockMvc.perform(post("/api/v1/orders")
                         .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(orderJson))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
@@ -95,6 +97,7 @@ class OrderControllerIntegrationTest {
         String otherToken = registerAndGetToken("other");
         String createResponse = mockMvc.perform(post("/api/v1/orders")
                         .header("Authorization", "Bearer " + ownerToken)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("items", List.of(
                                 Map.of("skuId", 2, "quantity", 1))))))
@@ -116,8 +119,68 @@ class OrderControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.availableQuantity").value(20));
         mockMvc.perform(post("/api/v1/orders").contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .content("{\"items\":[{\"skuId\":1,\"quantity\":1}]}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldReplaySameOrderAndRejectChangedPayloadForSameIdempotencyKey() throws Exception {
+        String username = uniqueUsername("idempotent");
+        String token = registerWithUsername(username);
+        Long userId = jdbcTemplate.queryForObject(
+                "SELECT id FROM app_user WHERE username = ?", Long.class, username);
+        String key = UUID.randomUUID().toString();
+        String firstBody = objectMapper.writeValueAsString(Map.of(
+                "items", List.of(Map.of("skuId", 1, "quantity", 1))));
+
+        String first = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(firstBody))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long orderId = objectMapper.readTree(first).path("data").path("id").asLong();
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(firstBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(orderId));
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(Map.of("skuId", 1, "quantity", 2))))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+
+        Integer orderCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM customer_order WHERE user_id = ? AND idempotency_key = ?",
+                Integer.class,
+                userId,
+                key);
+        Integer remaining = jdbcTemplate.queryForObject(
+                "SELECT available_quantity FROM inventory WHERE sku_id = 1", Integer.class);
+        org.assertj.core.api.Assertions.assertThat(orderCount).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(remaining).isEqualTo(19);
+    }
+
+    @Test
+    void shouldRequireIdempotencyKeyForOrderCreation() throws Exception {
+        String token = registerAndGetToken("missingkey");
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"skuId\":1,\"quantity\":1}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     private String registerAndGetToken(String prefix) throws Exception {

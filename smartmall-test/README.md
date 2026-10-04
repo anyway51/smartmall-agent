@@ -2,7 +2,7 @@
 
 这是 SmartMall-QA 的独立 Python 测试工程。它通过 HTTP 调用 Spring Boot 后端，并直接连接 MySQL、Redis 和 RabbitMQ 验证业务数据与基础设施行为。
 
-V1 已有 30 个业务测试；V2-0 追加 3 个基础设施测试，V2-1 追加商品缓存测试，覆盖：
+当前共有 43 个测试。V1 建立 30 个业务测试，V2-0 追加基础设施测试，V2-1 追加商品缓存测试，V2-2 追加幂等和并发测试，覆盖：
 
 - 健康检查
 - 注册、登录、密码哈希和参数校验
@@ -16,6 +16,11 @@ V1 已有 30 个业务测试；V2-0 追加 3 个基础设施测试，V2-1 追加
 - Redis 临时 key 写入、读取和清理
 - RabbitMQ 自动删除临时队列的消息收发
 - 商品详情缓存写入、命中、TTL、过期重建和空值缓存
+- 同一幂等键顺序/并发重试只创建一个订单
+- 同一幂等键改变请求内容时拒绝处理
+- Redis 幂等完成状态和 MySQL 唯一记录校验
+- 20 路不同请求抢 5 件库存且不超卖
+- 20 路冷缓存并发请求与 Redisson 重建锁验收
 
 ## 在 PyCharm 中打开
 
@@ -58,6 +63,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -m db -v
 .\.venv\Scripts\python.exe -m pytest -m infrastructure -v
 .\.venv\Scripts\python.exe -m pytest -m cache -v
+.\.venv\Scripts\python.exe -m pytest -m idempotency -v
+.\.venv\Scripts\python.exe -m pytest -m concurrency -v
 ```
 
 ## 工程结构

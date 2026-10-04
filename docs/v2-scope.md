@@ -37,3 +37,18 @@ V2-0 只建立“可连接、可观察、可测试”的基础设施，不在这
 - 商品写接口尚未加入；未来写入 MySQL 后应删除对应商品详情缓存。
 
 V2-1 不实现热点 key 重建锁、订单幂等、并发库存或 RabbitMQ 业务消息；这些分别进入 V2-2 及后续版本。
+
+## V2-2 完成标准
+
+- 创建订单要求 `Idempotency-Key`，同一次重试复用 Key 并返回原订单。
+- 请求内容使用 SHA-256 摘要与幂等键绑定；同 Key 不同内容返回 `IDEMPOTENCY_KEY_REUSED`。
+- Redis 使用 `SET NX` 和短期 `PROCESSING`、长期 `COMPLETED` 状态协调重复请求。
+- 幂等状态成功转换和失败释放使用 Lua 比较当前持有者后原子更新/删除。
+- `customer_order` 保存 `idempotency_key` 与 `request_hash`，并以 `(user_id, idempotency_key)` 唯一索引作为最终防重保障。
+- Redis 暂时不可用时，订单仍可依靠数据库唯一约束保证最终只创建一条。
+- 商品详情冷缓存重建使用 Redisson `RLock`，锁内进行第二次缓存检查；锁不可用时有界降级到 MySQL。
+- 库存继续使用 MySQL 条件 `UPDATE` 和事务回滚作为最终防超卖机制。
+- Java 测试覆盖请求摘要、Redis 幂等决策、Redisson 获取/释放锁、锁内二次检查和接口语义。
+- Python 测试覆盖顺序重试、并发同 Key、同 Key 不同内容、20 路抢 5 件库存和并发冷缓存请求。
+
+V2-2 不引入支付或 RabbitMQ 业务消息；支付状态和消息生产进入 V2-3。

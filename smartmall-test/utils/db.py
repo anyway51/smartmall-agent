@@ -71,6 +71,22 @@ class DatabaseClient:
             (order_no,),
         )
 
+    def get_order_by_idempotency_key(self, user_id: int, idempotency_key: str) -> dict | None:
+        return self.fetch_one(
+            "SELECT id, order_no, user_id, status, total_amount, idempotency_key, request_hash "
+            "FROM customer_order WHERE user_id = %s AND idempotency_key = %s",
+            (user_id, idempotency_key),
+        )
+
+    def count_orders_by_idempotency_key(self, user_id: int, idempotency_key: str) -> int:
+        return int(
+            self.scalar(
+                "SELECT COUNT(*) FROM customer_order "
+                "WHERE user_id = %s AND idempotency_key = %s",
+                (user_id, idempotency_key),
+            )
+        )
+
     def get_order_items(self, order_id: int) -> list[dict]:
         return self.fetch_all(
             "SELECT sku_id, product_id, unit_price, quantity, line_amount "

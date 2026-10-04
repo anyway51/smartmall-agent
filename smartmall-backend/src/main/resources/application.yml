@@ -54,6 +54,9 @@ management:
       show-details: always
 
 smartmall:
+  redis:
+    redisson:
+      enabled: ${SMARTMALL_REDISSON_ENABLED:true}
   security:
     jwt-secret: ${SMARTMALL_JWT_SECRET}
     jwt-expiration-seconds: ${SMARTMALL_JWT_EXPIRATION_SECONDS:3600}
@@ -64,3 +67,14 @@ smartmall:
       ttl: ${SMARTMALL_PRODUCT_CACHE_TTL:5m}
       ttl-jitter: ${SMARTMALL_PRODUCT_CACHE_TTL_JITTER:1m}
       null-ttl: ${SMARTMALL_PRODUCT_CACHE_NULL_TTL:30s}
+      rebuild-lock-enabled: ${SMARTMALL_PRODUCT_CACHE_REBUILD_LOCK_ENABLED:true}
+      rebuild-lock-key-prefix: ${SMARTMALL_PRODUCT_CACHE_REBUILD_LOCK_KEY_PREFIX:smartmall:lock:product:detail:}
+      rebuild-lock-wait-time: ${SMARTMALL_PRODUCT_CACHE_REBUILD_LOCK_WAIT_TIME:2s}
+  order:
+    idempotency:
+      enabled: ${SMARTMALL_ORDER_IDEMPOTENCY_ENABLED:true}
+      key-prefix: ${SMARTMALL_ORDER_IDEMPOTENCY_KEY_PREFIX:smartmall:order:idempotency:}
+      processing-ttl: ${SMARTMALL_ORDER_IDEMPOTENCY_PROCESSING_TTL:30s}
+      completed-ttl: ${SMARTMALL_ORDER_IDEMPOTENCY_COMPLETED_TTL:24h}
+      wait-timeout: ${SMARTMALL_ORDER_IDEMPOTENCY_WAIT_TIMEOUT:3s}
+      poll-interval: ${SMARTMALL_ORDER_IDEMPOTENCY_POLL_INTERVAL:50ms}

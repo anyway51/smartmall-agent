@@ -28,5 +28,9 @@ public interface OrderMapper {
 
     Optional<CustomerOrder> findByIdAndUserId(@Param("id") long id, @Param("userId") long userId);
 
+    Optional<CustomerOrder> findByUserIdAndIdempotencyKey(
+            @Param("userId") long userId,
+            @Param("idempotencyKey") String idempotencyKey);
+
     List<OrderItem> findItemsByOrderId(@Param("orderId") long orderId);
 }

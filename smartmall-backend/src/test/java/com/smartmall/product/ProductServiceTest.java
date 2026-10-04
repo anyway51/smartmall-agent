@@ -2,6 +2,7 @@ package com.smartmall.product;
 
 import com.smartmall.common.exception.ResourceNotFoundException;
 import com.smartmall.product.cache.ProductCacheLookup;
+import com.smartmall.product.cache.ProductCacheRebuildLock;
 import com.smartmall.product.cache.ProductCacheService;
 import com.smartmall.product.dto.ProductDetailResponse;
 import com.smartmall.product.dto.ProductSummaryResponse;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.function.Supplier;
 
 @ExtendWith(MockitoExtension.class)
 class ProductServiceTest {
@@ -35,8 +37,20 @@ class ProductServiceTest {
     @Mock
     private ProductCacheService productCacheService;
 
+    @Mock
+    private ProductCacheRebuildLock productCacheRebuildLock;
+
     @InjectMocks
     private ProductService productService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void executeLockedActions() {
+        org.mockito.Mockito.lenient().when(productCacheRebuildLock.execute(
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+    }
 
     @Test
     void shouldTrimKeywordAndMapProducts() {
@@ -106,7 +120,9 @@ class ProductServiceTest {
         sku.setName("Red switch");
         sku.setPrice(new BigDecimal("399.00"));
 
-        when(productCacheService.get(1L)).thenReturn(ProductCacheLookup.miss());
+        when(productCacheService.get(1L))
+                .thenReturn(ProductCacheLookup.miss())
+                .thenReturn(ProductCacheLookup.miss());
         when(productMapper.findOnSaleProductById(1L)).thenReturn(Optional.of(product));
         when(productMapper.findActiveSkusByProductId(1L)).thenReturn(List.of(sku));
 
@@ -116,6 +132,19 @@ class ProductServiceTest {
         assertThat(result.skus()).singleElement().satisfies(response ->
                 assertThat(response.skuCode()).isEqualTo("KB-RED"));
         verify(productCacheService).put(result);
+    }
+
+    @Test
+    void shouldDoubleCheckCacheAfterAcquiringRebuildLock() {
+        ProductDetailResponse rebuiltByAnotherRequest = productDetail();
+        when(productCacheService.get(1L))
+                .thenReturn(ProductCacheLookup.miss())
+                .thenReturn(ProductCacheLookup.hit(rebuiltByAnotherRequest));
+
+        ProductDetailResponse result = productService.findProduct(1L);
+
+        assertThat(result).isSameAs(rebuiltByAnotherRequest);
+        verify(productMapper, never()).findOnSaleProductById(1L);
     }
 
     private ProductDetailResponse productDetail() {

@@ -12,6 +12,9 @@ public class ProductCacheProperties {
     private Duration ttl = Duration.ofMinutes(5);
     private Duration ttlJitter = Duration.ofMinutes(1);
     private Duration nullTtl = Duration.ofSeconds(30);
+    private boolean rebuildLockEnabled = true;
+    private String rebuildLockKeyPrefix = "smartmall:lock:product:detail:";
+    private Duration rebuildLockWaitTime = Duration.ofSeconds(2);
 
     public boolean isEnabled() {
         return enabled;
@@ -53,7 +56,35 @@ public class ProductCacheProperties {
         this.nullTtl = nullTtl;
     }
 
+    public boolean isRebuildLockEnabled() {
+        return rebuildLockEnabled;
+    }
+
+    public void setRebuildLockEnabled(boolean rebuildLockEnabled) {
+        this.rebuildLockEnabled = rebuildLockEnabled;
+    }
+
+    public String getRebuildLockKeyPrefix() {
+        return rebuildLockKeyPrefix;
+    }
+
+    public void setRebuildLockKeyPrefix(String rebuildLockKeyPrefix) {
+        this.rebuildLockKeyPrefix = rebuildLockKeyPrefix;
+    }
+
+    public Duration getRebuildLockWaitTime() {
+        return rebuildLockWaitTime;
+    }
+
+    public void setRebuildLockWaitTime(Duration rebuildLockWaitTime) {
+        this.rebuildLockWaitTime = rebuildLockWaitTime;
+    }
+
     public String key(long productId) {
         return keyPrefix + productId;
+    }
+
+    public String rebuildLockKey(long productId) {
+        return rebuildLockKeyPrefix + productId;
     }
 }

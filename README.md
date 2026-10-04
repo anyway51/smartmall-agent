@@ -12,7 +12,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 当前稳定版本：**v1.0.0**。
 
-当前开发阶段：**V2-1 商品缓存已完成**。商品详情使用 Redis Cache Aside，并加入 TTL 随机化、空值缓存和 Redis 故障降级；订单幂等和并发控制会在 V2-2 实现。
+当前开发阶段：**V2-2 幂等与并发控制已完成**。商品详情使用 Redis Cache Aside 和 Redisson 分布式重建锁；创建订单使用幂等键、请求摘要、Redis 状态机与 MySQL 唯一约束，并保留数据库条件更新作为防超卖最终保障。
 
 目前已经具备：
 
@@ -26,13 +26,17 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - 下单事务与库存不足整体回滚
 - 统一 API 响应、参数校验和异常处理
 - Swagger UI 接口文档
-- 27 个 JUnit、Mockito 和 Spring Boot 自动化测试
+- 39 个 JUnit、Mockito 和 Spring Boot 自动化测试
 - 独立的 Python + pytest 自动化测试工程
 - API Client、fixture、参数化、鉴权与数据权限测试
 - MySQL 数据断言、事务回滚验证和测试数据清理
-- 37 个通过真实 HTTP、MySQL、Redis 和 RabbitMQ 执行的 pytest 测试
+- 43 个通过真实 HTTP、MySQL、Redis 和 RabbitMQ 执行的 pytest 测试
 - Redis 与 RabbitMQ 的本地容器、健康检查和自动化连通性测试
 - Redis 商品详情缓存、缓存穿透保护、随机 TTL 和故障降级
+- Redisson 热点商品缓存重建锁与锁内二次检查
+- `Idempotency-Key` 下单幂等、请求摘要校验和 Redis `PROCESSING/COMPLETED` 状态
+- MySQL 幂等唯一索引和条件扣减双重最终保障
+- 同键重复下单、20 路并发重试和 20 路抢 5 件库存的自动化验收
 
 ## V1 目标
 
