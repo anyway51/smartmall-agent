@@ -35,3 +35,6 @@ smartmall:
   order:
     idempotency:
       enabled: false
+  messaging:
+    payment:
+      listener-auto-startup: false

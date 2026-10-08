@@ -10,6 +10,7 @@ from redis import Redis
 from clients.auth_client import AuthClient
 from clients.inventory_client import InventoryClient
 from clients.order_client import OrderClient
+from clients.payment_client import PaymentClient
 from clients.product_client import ProductClient
 from config.settings import Settings, get_settings
 from utils.assertions import assert_success
@@ -138,6 +139,13 @@ def inventory_client(settings: Settings) -> Iterator[InventoryClient]:
 @pytest.fixture(scope="session")
 def order_client(settings: Settings) -> Iterator[OrderClient]:
     client = OrderClient(settings.base_url, settings.http_timeout)
+    yield client
+    client.close()
+
+
+@pytest.fixture(scope="session")
+def payment_client(settings: Settings) -> Iterator[PaymentClient]:
+    client = PaymentClient(settings.base_url, settings.http_timeout)
     yield client
     client.close()
 

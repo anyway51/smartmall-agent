@@ -103,6 +103,16 @@ class DatabaseClient:
     def count_orders_for_user(self, user_id: int) -> int:
         return int(self.scalar("SELECT COUNT(*) FROM customer_order WHERE user_id = %s", (user_id,)))
 
+    def get_payment_by_order_id(self, order_id: int) -> dict | None:
+        return self.fetch_one(
+            "SELECT id, payment_no, order_id, user_id, status, amount, paid_at "
+            "FROM payment WHERE order_id = %s",
+            (order_id,),
+        )
+
+    def count_payments_for_order(self, order_id: int) -> int:
+        return int(self.scalar("SELECT COUNT(*) FROM payment WHERE order_id = %s", (order_id,)))
+
     def cleanup_test_data(
         self,
         usernames: Iterable[str],
@@ -133,7 +143,7 @@ class DatabaseClient:
 
                 if order_ids:
                     placeholders = ", ".join(["%s"] * len(order_ids))
-                    for table in ("inventory_log", "order_status_log", "order_item"):
+                    for table in ("payment", "inventory_log", "order_status_log", "order_item"):
                         cursor.execute(
                             f"DELETE FROM {table} WHERE order_id IN ({placeholders})",
                             order_ids,

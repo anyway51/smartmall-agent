@@ -52,3 +52,17 @@ V2-1 不实现热点 key 重建锁、订单幂等、并发库存或 RabbitMQ 业
 - Python 测试覆盖顺序重试、并发同 Key、同 Key 不同内容、20 路抢 5 件库存和并发冷缓存请求。
 
 V2-2 不引入支付或 RabbitMQ 业务消息；支付状态和消息生产进入 V2-3。
+
+## V2-3 完成标准
+
+- Flyway V6 新增 `payment` 表；当前模拟模型中一张订单只有一条成功支付记录。
+- `POST /api/v1/orders/{orderId}/payments` 只允许订单所属用户调用，支付金额从订单真实金额读取。
+- 支付记录以独立数据库事务提交，提交成功后才发布 `PaymentSuccessEvent`。
+- RabbitMQ 使用持久化 Direct Exchange、Queue 和 `payment.success` routing key 连接生产者与消费者。
+- 消费者校验事件与支付记录，并以条件更新将订单从 `PENDING_PAYMENT` 改为 `PAID`。
+- 订单状态改变时写入 `order_status_log`；订单已经是 `PAID` 时再次处理不会重复写日志。
+- 同一订单重复调用支付接口返回原支付记录，不创建第二条支付，也不再次发布消息。
+- Java 集成测试使用 Mock RabbitTemplate 隔离外部 RabbitMQ，并直接驱动消费者验证状态变更。
+- Python 端到端测试经过真实 HTTP、MySQL 和 RabbitMQ，使用有界轮询等待订单最终变为 `PAID`。
+
+V2-3 暂不承诺消息的完整可靠投递：Publisher Confirm、手动 ACK、重试、死信队列和正式的事件消费幂等进入 V2-4；支付事务成功但消息尚未发出时进程崩溃的缺口由 V2-5 Outbox 解决。
