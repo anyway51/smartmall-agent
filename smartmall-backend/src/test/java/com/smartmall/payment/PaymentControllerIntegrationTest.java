@@ -2,12 +2,15 @@ package com.smartmall.payment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rabbitmq.client.Channel;
+import com.smartmall.payment.messaging.PaymentMessageSender;
 import com.smartmall.payment.messaging.PaymentSuccessConsumer;
 import com.smartmall.payment.messaging.PaymentSuccessEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,7 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -41,7 +44,7 @@ class PaymentControllerIntegrationTest {
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private PaymentSuccessConsumer consumer;
 
-    @MockitoBean private RabbitTemplate rabbitTemplate;
+    @MockitoBean private PaymentMessageSender messageSender;
 
     @BeforeEach
     void resetInventory() {
@@ -70,15 +73,17 @@ class PaymentControllerIntegrationTest {
         assertThat(orderStatusBeforeConsumption).isEqualTo("PENDING_PAYMENT");
 
         ArgumentCaptor<PaymentSuccessEvent> eventCaptor = ArgumentCaptor.forClass(PaymentSuccessEvent.class);
-        verify(rabbitTemplate).convertAndSend(
-                eq("smartmall.payment.exchange"),
-                eq("payment.success"),
-                eventCaptor.capture());
+        verify(messageSender).send(eventCaptor.capture());
         PaymentSuccessEvent event = eventCaptor.getValue();
         assertThat(event.orderId()).isEqualTo(orderId);
         assertThat(event.paidAmount()).isEqualByComparingTo(new BigDecimal("798.00"));
 
-        consumer.consume(event);
+        Channel channel = mock(Channel.class);
+        consumer.consume(event, delivery(1), channel);
+        verify(channel).basicAck(1, false);
+
+        consumer.consume(event, delivery(2), channel);
+        verify(channel).basicAck(2, false);
 
         mockMvc.perform(get("/api/v1/orders/{orderId}", orderId)
                         .header("Authorization", "Bearer " + token))
@@ -92,6 +97,9 @@ class PaymentControllerIntegrationTest {
         Integer statusLogCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM order_status_log WHERE order_id = ?", Integer.class, orderId);
         assertThat(statusLogCount).isEqualTo(2);
+        Integer consumedCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM consumed_message WHERE event_id = ?", Integer.class, event.eventId());
+        assertThat(consumedCount).isEqualTo(1);
     }
 
     @Test
@@ -113,10 +121,7 @@ class PaymentControllerIntegrationTest {
         Integer paymentCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM payment WHERE order_id = ?", Integer.class, orderId);
         assertThat(paymentCount).isEqualTo(1);
-        verify(rabbitTemplate, times(1)).convertAndSend(
-                eq("smartmall.payment.exchange"),
-                eq("payment.success"),
-                org.mockito.ArgumentMatchers.any(PaymentSuccessEvent.class));
+        verify(messageSender, times(1)).send(org.mockito.ArgumentMatchers.any(PaymentSuccessEvent.class));
     }
 
     @Test
@@ -158,5 +163,11 @@ class PaymentControllerIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).path("data").path("accessToken").asText();
+    }
+
+    private Message delivery(long deliveryTag) {
+        MessageProperties properties = new MessageProperties();
+        properties.setDeliveryTag(deliveryTag);
+        return new Message(new byte[0], properties);
     }
 }

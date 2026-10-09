@@ -53,6 +53,10 @@ def test_payment_is_persisted_and_eventually_marks_order_paid(
     )
     assert paid_order["status"] == "PAID"
     assert db.count_status_logs(order["id"]) == 2
+    consumed = db.get_consumed_message_for_order(order["id"])
+    assert consumed is not None
+    assert consumed["payment_id"] == payment["id"]
+    assert consumed["event_type"] == "PAYMENT_SUCCESS"
 
     queried = assert_success(
         payment_client.get_payment(authenticated_user["token"], order["id"])

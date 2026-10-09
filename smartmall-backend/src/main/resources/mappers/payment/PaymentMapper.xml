@@ -30,4 +30,9 @@
         WHERE order_id = #{orderId}
           AND user_id = #{userId}
     </select>
+
+    <insert id="insertConsumedMessage">
+        INSERT INTO consumed_message (event_id, event_type, payment_id, order_id)
+        VALUES (#{eventId}, #{eventType}, #{paymentId}, #{orderId})
+    </insert>
 </mapper>

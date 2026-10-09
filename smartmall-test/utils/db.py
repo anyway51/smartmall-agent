@@ -113,6 +113,21 @@ class DatabaseClient:
     def count_payments_for_order(self, order_id: int) -> int:
         return int(self.scalar("SELECT COUNT(*) FROM payment WHERE order_id = %s", (order_id,)))
 
+    def get_consumed_message_for_order(self, order_id: int) -> dict | None:
+        return self.fetch_one(
+            "SELECT event_id, event_type, payment_id, order_id, consumed_at "
+            "FROM consumed_message WHERE order_id = %s",
+            (order_id,),
+        )
+
+    def count_consumed_messages(self, event_id: str) -> int:
+        return int(
+            self.scalar(
+                "SELECT COUNT(*) FROM consumed_message WHERE event_id = %s",
+                (event_id,),
+            )
+        )
+
     def cleanup_test_data(
         self,
         usernames: Iterable[str],
@@ -143,7 +158,13 @@ class DatabaseClient:
 
                 if order_ids:
                     placeholders = ", ".join(["%s"] * len(order_ids))
-                    for table in ("payment", "inventory_log", "order_status_log", "order_item"):
+                    for table in (
+                        "consumed_message",
+                        "payment",
+                        "inventory_log",
+                        "order_status_log",
+                        "order_item",
+                    ):
                         cursor.execute(
                             f"DELETE FROM {table} WHERE order_id IN ({placeholders})",
                             order_ids,

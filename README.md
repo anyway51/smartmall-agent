@@ -12,7 +12,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 当前稳定版本：**v1.0.0**。
 
-当前开发阶段：**V2-3 支付与消息链路已完成**。在 V2-2 的缓存、幂等与并发控制之上，新增模拟支付、RabbitMQ 支付成功事件，以及消费者驱动的订单异步状态流转。
+当前开发阶段：**V2-4 消息可靠性已完成**。支付消息链路现已具备 Publisher Confirm、不可路由消息检测、持久化消息、手动 ACK、有界重试、死信队列和数据库消费幂等。
 
 目前已经具备：
 
@@ -26,11 +26,11 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - 下单事务与库存不足整体回滚
 - 统一 API 响应、参数校验和异常处理
 - Swagger UI 接口文档
-- 42 个 JUnit、Mockito 和 Spring Boot 自动化测试
+- 50 个 JUnit、Mockito 和 Spring Boot 自动化测试
 - 独立的 Python + pytest 自动化测试工程
 - API Client、fixture、参数化、鉴权与数据权限测试
 - MySQL 数据断言、事务回滚验证和测试数据清理
-- 45 个通过真实 HTTP、MySQL、Redis 和 RabbitMQ 执行的 pytest 测试
+- 46 个通过真实 HTTP、MySQL、Redis 和 RabbitMQ 执行的 pytest 测试
 - Redis 与 RabbitMQ 的本地容器、健康检查和自动化连通性测试
 - Redis 商品详情缓存、缓存穿透保护、随机 TTL 和故障降级
 - Redisson 热点商品缓存重建锁与锁内二次检查
@@ -39,6 +39,8 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - 同键重复下单、20 路并发重试和 20 路抢 5 件库存的自动化验收
 - 模拟支付记录、RabbitMQ `payment.success` 事件和订单 `PENDING_PAYMENT -> PAID` 异步流转
 - Python 轮询验证异步最终状态、支付金额可信来源和跨用户支付权限
+- RabbitMQ 三次有界处理、失败重发、DLQ 路由和 `x-death` 自动化验收
+- `consumed_message` 事件去重表与订单状态更新的同一数据库事务
 
 ## V1 目标
 

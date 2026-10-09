@@ -18,4 +18,10 @@ public interface PaymentMapper {
     Optional<Payment> findByOrderIdAndUserId(
             @Param("orderId") long orderId,
             @Param("userId") long userId);
+
+    int insertConsumedMessage(
+            @Param("eventId") String eventId,
+            @Param("eventType") String eventType,
+            @Param("paymentId") long paymentId,
+            @Param("orderId") long orderId);
 }

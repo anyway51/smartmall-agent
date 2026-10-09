@@ -29,6 +29,15 @@ spring:
     password: ${SMARTMALL_RABBITMQ_PASSWORD}
     virtual-host: ${SMARTMALL_RABBITMQ_VHOST:smartmall}
     connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        default-requeue-rejected: false
+        prefetch: 10
 
 mybatis:
   mapper-locations: classpath:mappers/**/*.xml
@@ -83,4 +92,9 @@ smartmall:
       exchange: ${SMARTMALL_PAYMENT_EXCHANGE:smartmall.payment.exchange}
       routing-key: ${SMARTMALL_PAYMENT_ROUTING_KEY:payment.success}
       queue: ${SMARTMALL_PAYMENT_QUEUE:smartmall.order.payment-success.queue}
+      dead-letter-exchange: ${SMARTMALL_PAYMENT_DLX:smartmall.payment.dlx}
+      dead-letter-routing-key: ${SMARTMALL_PAYMENT_DLQ_ROUTING_KEY:payment.success.dead}
+      dead-letter-queue: ${SMARTMALL_PAYMENT_DLQ:smartmall.order.payment-success.dlq}
+      max-attempts: ${SMARTMALL_PAYMENT_MAX_ATTEMPTS:3}
+      confirm-timeout: ${SMARTMALL_PAYMENT_CONFIRM_TIMEOUT:3s}
       listener-auto-startup: ${SMARTMALL_PAYMENT_LISTENER_AUTO_STARTUP:true}

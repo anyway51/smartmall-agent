@@ -34,6 +34,10 @@ class Settings:
     rabbitmq_username: str
     rabbitmq_password: str
     rabbitmq_vhost: str
+    rabbitmq_payment_exchange: str
+    rabbitmq_payment_routing_key: str
+    rabbitmq_payment_queue: str
+    rabbitmq_payment_dlq: str
 
 
 @lru_cache
@@ -75,4 +79,16 @@ def get_settings() -> Settings:
         rabbitmq_username=os.getenv("SMARTMALL_TEST_RABBITMQ_USERNAME", "smartmall"),
         rabbitmq_password=os.getenv("SMARTMALL_TEST_RABBITMQ_PASSWORD", ""),
         rabbitmq_vhost=os.getenv("SMARTMALL_TEST_RABBITMQ_VHOST", "smartmall"),
+        rabbitmq_payment_exchange=os.getenv(
+            "SMARTMALL_TEST_PAYMENT_EXCHANGE", "smartmall.payment.exchange"
+        ),
+        rabbitmq_payment_routing_key=os.getenv(
+            "SMARTMALL_TEST_PAYMENT_ROUTING_KEY", "payment.success"
+        ),
+        rabbitmq_payment_queue=os.getenv(
+            "SMARTMALL_TEST_PAYMENT_QUEUE", "smartmall.order.payment-success.queue"
+        ),
+        rabbitmq_payment_dlq=os.getenv(
+            "SMARTMALL_TEST_PAYMENT_DLQ", "smartmall.order.payment-success.dlq"
+        ),
     )

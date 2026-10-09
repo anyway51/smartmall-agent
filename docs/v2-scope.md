@@ -66,3 +66,19 @@ V2-2 不引入支付或 RabbitMQ 业务消息；支付状态和消息生产进�
 - Python 端到端测试经过真实 HTTP、MySQL 和 RabbitMQ，使用有界轮询等待订单最终变为 `PAID`。
 
 V2-3 暂不承诺消息的完整可靠投递：Publisher Confirm、手动 ACK、重试、死信队列和正式的事件消费幂等进入 V2-4；支付事务成功但消息尚未发出时进程崩溃的缺口由 V2-5 Outbox 解决。
+
+## V2-4 完成标准
+
+- RabbitMQ 使用 correlated Publisher Confirm；Broker NACK、确认超时都视为发布失败。
+- 开启 mandatory Return，不可路由消息即使收到 Broker ACK 也视为失败。
+- Exchange、主队列、DLQ 和消息均持久化；主队列通过 DLX 与 DLQ 连接。
+- Consumer 使用手动 ACK，只有业务事务成功或确认事件已消费后才确认消息。
+- 业务失败后携带 `x-smartmall-retry-attempt` 重新发布，默认最多处理三次。
+- 重发消息无法得到发布确认时 NACK 并重新入队原消息，避免在重试交接时丢失。
+- 达到最大处理次数后拒绝且不重新入队，由 RabbitMQ 写入 DLQ 并生成 `x-death` 元数据。
+- Flyway V7 新增 `consumed_message`，以 `event_id` 主键实现消费幂等。
+- 消费记录、订单状态更新和状态日志位于同一数据库事务；失败时整体回滚。
+- Java 测试覆盖 ACK/NACK/Return、手动 ACK、重发、重发失败、最终拒绝和重复消费。
+- Python 测试通过真实 RabbitMQ 验证失败事件三次处理后进入 DLQ，并检查 retry 与 `x-death` 头。
+
+V2-4 解决的是“消息已经尝试发送以后”的可靠性。支付事务提交成功、但进程在首次发布前崩溃的问题仍需 V2-5 Outbox 解决。

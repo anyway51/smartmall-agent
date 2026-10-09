@@ -20,6 +20,11 @@ public class PaymentSuccessHandler {
 
     @Transactional
     public void handle(PaymentSuccessEvent event) {
+        paymentMapper.insertConsumedMessage(
+                event.eventId(),
+                "PAYMENT_SUCCESS",
+                event.paymentId(),
+                event.orderId());
         Payment payment = paymentMapper.findById(event.paymentId())
                 .orElseThrow(() -> new IllegalStateException("Payment does not exist: " + event.paymentId()));
         validateEvent(event, payment);
