@@ -5,7 +5,6 @@ import com.smartmall.order.mapper.OrderMapper;
 import com.smartmall.payment.dto.PaymentCreationResult;
 import com.smartmall.payment.dto.PaymentResponse;
 import com.smartmall.payment.mapper.PaymentMapper;
-import com.smartmall.payment.messaging.PaymentEventPublisher;
 import com.smartmall.payment.model.Payment;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -14,17 +13,14 @@ import org.springframework.stereotype.Service;
 public class PaymentService {
 
     private final PaymentTransactionService transactionService;
-    private final PaymentEventPublisher eventPublisher;
     private final PaymentMapper paymentMapper;
     private final OrderMapper orderMapper;
 
     public PaymentService(
             PaymentTransactionService transactionService,
-            PaymentEventPublisher eventPublisher,
             PaymentMapper paymentMapper,
             OrderMapper orderMapper) {
         this.transactionService = transactionService;
-        this.eventPublisher = eventPublisher;
         this.paymentMapper = paymentMapper;
         this.orderMapper = orderMapper;
     }
@@ -39,9 +35,6 @@ public class PaymentService {
             result = new PaymentTransactionResult(existing, false);
         }
 
-        if (result.created()) {
-            eventPublisher.publishSuccess(result.payment());
-        }
         return new PaymentCreationResult(toResponse(result.payment()), !result.created());
     }
 

@@ -38,3 +38,6 @@ smartmall:
   messaging:
     payment:
       listener-auto-startup: false
+  outbox:
+    payment:
+      enabled: false

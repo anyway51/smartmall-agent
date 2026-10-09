@@ -33,7 +33,7 @@ public class PaymentController {
     }
 
     @PostMapping
-    @Operation(summary = "Simulate a successful payment and publish its event")
+    @Operation(summary = "Simulate a successful payment and record its outbox event")
     public ResponseEntity<ApiResponse<PaymentResponse>> pay(
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable @Min(1) long orderId) {

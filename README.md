@@ -12,7 +12,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 
 当前稳定版本：**v1.0.0**。
 
-当前开发阶段：**V2-4 消息可靠性已完成**。支付消息链路现已具备 Publisher Confirm、不可路由消息检测、持久化消息、手动 ACK、有界重试、死信队列和数据库消费幂等。
+当前开发阶段：**V2-5 Outbox 最终一致性已完成**。支付链路现已具备事务 Outbox、补偿扫描、投递退避、处理租约，以及 V2-4 的 Publisher Confirm、手动 ACK、DLQ 和消费幂等。
 
 目前已经具备：
 
@@ -26,7 +26,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - 下单事务与库存不足整体回滚
 - 统一 API 响应、参数校验和异常处理
 - Swagger UI 接口文档
-- 50 个 JUnit、Mockito 和 Spring Boot 自动化测试
+- 55 个 JUnit、Mockito 和 Spring Boot 自动化测试
 - 独立的 Python + pytest 自动化测试工程
 - API Client、fixture、参数化、鉴权与数据权限测试
 - MySQL 数据断言、事务回滚验证和测试数据清理
@@ -41,6 +41,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - Python 轮询验证异步最终状态、支付金额可信来源和跨用户支付权限
 - RabbitMQ 三次有界处理、失败重发、DLQ 路由和 `x-death` 自动化验收
 - `consumed_message` 事件去重表与订单状态更新的同一数据库事务
+- `payment` 与 `outbox_event` 同事务写入、后台补偿投递和故障恢复
 
 ## V1 目标
 

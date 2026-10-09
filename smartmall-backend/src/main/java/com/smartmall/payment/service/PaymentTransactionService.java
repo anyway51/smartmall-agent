@@ -1,11 +1,16 @@
 package com.smartmall.payment.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.common.exception.ResourceNotFoundException;
 import com.smartmall.order.mapper.OrderMapper;
 import com.smartmall.order.model.CustomerOrder;
 import com.smartmall.payment.mapper.PaymentMapper;
+import com.smartmall.payment.messaging.PaymentSuccessEvent;
 import com.smartmall.payment.model.Payment;
+import com.smartmall.payment.outbox.PaymentOutboxEvent;
+import com.smartmall.payment.outbox.PaymentOutboxMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,10 +26,18 @@ public class PaymentTransactionService {
 
     private final OrderMapper orderMapper;
     private final PaymentMapper paymentMapper;
+    private final PaymentOutboxMapper outboxMapper;
+    private final ObjectMapper objectMapper;
 
-    public PaymentTransactionService(OrderMapper orderMapper, PaymentMapper paymentMapper) {
+    public PaymentTransactionService(
+            OrderMapper orderMapper,
+            PaymentMapper paymentMapper,
+            PaymentOutboxMapper outboxMapper,
+            ObjectMapper objectMapper) {
         this.orderMapper = orderMapper;
         this.paymentMapper = paymentMapper;
+        this.outboxMapper = outboxMapper;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -54,7 +67,35 @@ public class PaymentTransactionService {
         paymentMapper.insert(payment);
         Payment persisted = paymentMapper.findById(payment.getId())
                 .orElseThrow(() -> new IllegalStateException("Created payment could not be reloaded"));
+        insertOutboxEvent(persisted);
         return new PaymentTransactionResult(persisted, true);
+    }
+
+    private void insertOutboxEvent(Payment payment) {
+        PaymentSuccessEvent event = new PaymentSuccessEvent(
+                UUID.randomUUID().toString(),
+                payment.getId(),
+                payment.getOrderId(),
+                payment.getAmount(),
+                payment.getPaidAt());
+        PaymentOutboxEvent outboxEvent = new PaymentOutboxEvent();
+        outboxEvent.setEventId(event.eventId());
+        outboxEvent.setAggregateType("PAYMENT");
+        outboxEvent.setAggregateId(payment.getId());
+        outboxEvent.setEventType("PAYMENT_SUCCESS");
+        outboxEvent.setPayload(toJson(event));
+        outboxEvent.setStatus("PENDING");
+        outboxEvent.setAttempts(0);
+        outboxEvent.setNextAttemptAt(LocalDateTime.now());
+        outboxMapper.insert(outboxEvent);
+    }
+
+    private String toJson(PaymentSuccessEvent event) {
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not serialize payment outbox event", exception);
+        }
     }
 
     private String newPaymentNo(LocalDateTime paidAt) {

@@ -98,3 +98,13 @@ smartmall:
       max-attempts: ${SMARTMALL_PAYMENT_MAX_ATTEMPTS:3}
       confirm-timeout: ${SMARTMALL_PAYMENT_CONFIRM_TIMEOUT:3s}
       listener-auto-startup: ${SMARTMALL_PAYMENT_LISTENER_AUTO_STARTUP:true}
+  outbox:
+    payment:
+      enabled: ${SMARTMALL_PAYMENT_OUTBOX_ENABLED:true}
+      batch-size: ${SMARTMALL_PAYMENT_OUTBOX_BATCH_SIZE:20}
+      max-attempts: ${SMARTMALL_PAYMENT_OUTBOX_MAX_ATTEMPTS:10}
+      poll-interval-ms: ${SMARTMALL_PAYMENT_OUTBOX_POLL_INTERVAL_MS:500}
+      initial-delay-ms: ${SMARTMALL_PAYMENT_OUTBOX_INITIAL_DELAY_MS:500}
+      lock-timeout: ${SMARTMALL_PAYMENT_OUTBOX_LOCK_TIMEOUT:30s}
+      retry-base-delay: ${SMARTMALL_PAYMENT_OUTBOX_RETRY_BASE_DELAY:2s}
+      retry-max-delay: ${SMARTMALL_PAYMENT_OUTBOX_RETRY_MAX_DELAY:1m}

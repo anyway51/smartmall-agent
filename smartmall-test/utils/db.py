@@ -158,6 +158,11 @@ class DatabaseClient:
 
                 if order_ids:
                     placeholders = ", ".join(["%s"] * len(order_ids))
+                    cursor.execute(
+                        f"DELETE FROM outbox_event WHERE aggregate_id IN "
+                        f"(SELECT id FROM payment WHERE order_id IN ({placeholders}))",
+                        order_ids,
+                    )
                     for table in (
                         "consumed_message",
                         "payment",

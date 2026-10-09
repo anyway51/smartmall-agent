@@ -3,12 +3,10 @@ package com.smartmall.payment;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.Channel;
-import com.smartmall.payment.messaging.PaymentMessageSender;
 import com.smartmall.payment.messaging.PaymentSuccessConsumer;
 import com.smartmall.payment.messaging.PaymentSuccessEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +15,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
@@ -27,7 +24,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,15 +40,13 @@ class PaymentControllerIntegrationTest {
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private PaymentSuccessConsumer consumer;
 
-    @MockitoBean private PaymentMessageSender messageSender;
-
     @BeforeEach
     void resetInventory() {
         jdbcTemplate.update("UPDATE inventory SET available_quantity = 20 WHERE sku_id = 1");
     }
 
     @Test
-    void shouldPersistPaymentPublishEventAndUpdateOrderAsynchronously() throws Exception {
+    void shouldPersistPaymentAndOutboxAtomicallyThenUpdateOrderWhenConsumed() throws Exception {
         String token = registerAndGetToken("payment");
         long orderId = createOrder(token, 2);
 
@@ -72,9 +66,12 @@ class PaymentControllerIntegrationTest {
         assertThat(paymentId).isEqualTo(paymentData.path("id").asLong());
         assertThat(orderStatusBeforeConsumption).isEqualTo("PENDING_PAYMENT");
 
-        ArgumentCaptor<PaymentSuccessEvent> eventCaptor = ArgumentCaptor.forClass(PaymentSuccessEvent.class);
-        verify(messageSender).send(eventCaptor.capture());
-        PaymentSuccessEvent event = eventCaptor.getValue();
+        String outboxPayload = jdbcTemplate.queryForObject(
+                "SELECT payload FROM outbox_event WHERE aggregate_id = ?", String.class, paymentId);
+        String outboxStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM outbox_event WHERE aggregate_id = ?", String.class, paymentId);
+        PaymentSuccessEvent event = objectMapper.readValue(outboxPayload, PaymentSuccessEvent.class);
+        assertThat(outboxStatus).isEqualTo("PENDING");
         assertThat(event.orderId()).isEqualTo(orderId);
         assertThat(event.paidAmount()).isEqualByComparingTo(new BigDecimal("798.00"));
 
@@ -121,7 +118,9 @@ class PaymentControllerIntegrationTest {
         Integer paymentCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM payment WHERE order_id = ?", Integer.class, orderId);
         assertThat(paymentCount).isEqualTo(1);
-        verify(messageSender, times(1)).send(org.mockito.ArgumentMatchers.any(PaymentSuccessEvent.class));
+        Integer outboxCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM outbox_event WHERE aggregate_id = ?", Integer.class, paymentId);
+        assertThat(outboxCount).isEqualTo(1);
     }
 
     @Test

@@ -82,3 +82,18 @@ V2-3 暂不承诺消息的完整可靠投递：Publisher Confirm、手动 ACK、
 - Python 测试通过真实 RabbitMQ 验证失败事件三次处理后进入 DLQ，并检查 retry 与 `x-death` 头。
 
 V2-4 解决的是“消息已经尝试发送以后”的可靠性。支付事务提交成功、但进程在首次发布前崩溃的问题仍需 V2-5 Outbox 解决。
+
+## V2-5 完成标准
+
+- Flyway V8 新增 `outbox_event` 本地消息表，保存事件 ID、JSON 载荷、状态、重试次数、下次重试时间和处理租约。
+- `payment` 与 `PAYMENT_SUCCESS` Outbox 事件在同一个 MySQL 事务中写入；任意一步失败都会整体回滚。
+- 支付 HTTP 请求不再直接依赖 RabbitMQ：事务成功即返回，RabbitMQ 暂时不可用时事件仍保存在数据库。
+- 后台调度器批量扫描 `PENDING` 事件，先以条件更新领取处理权，再发布到 RabbitMQ。
+- 只有 Publisher Confirm 成功后才把 Outbox 状态改为 `SENT`；发布失败恢复为 `PENDING` 并按指数退避重试。
+- 达到配置的最大投递次数后状态改为 `FAILED`，并保留最后一次错误供人工排查。
+- `PROCESSING` 处理租约超时后可被其他实例重新领取，覆盖进程在发送前崩溃的恢复场景。
+- 若进程在 RabbitMQ 已确认、但 `SENT` 尚未落库时崩溃，事件会以相同 `event_id` 再发；V2-4 的 `consumed_message` 负责消费去重。
+- Java 测试覆盖事务写入、成功发送、发送失败、指数退避、最大次数和过期租约恢复。
+- 真实 API 验收覆盖 RabbitMQ 正常链路，以及 RabbitMQ 停止时支付成功、恢复后自动补发并最终将订单改为 `PAID`。
+
+V2-5 建立的是“至少一次投递 + 消费幂等”的最终一致性方案，不宣称消息只会发送一次。V2-6 将集中进行更完整的并发、故障恢复、回归和 V2 发布验收。

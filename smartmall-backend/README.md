@@ -1,6 +1,6 @@
 # smartmall-backend
 
-SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v1.0.0`，当前开发版本为 `2.0.0-SNAPSHOT`，已完成 V2-4 RabbitMQ 消息可靠性。
+SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v1.0.0`，当前开发版本为 `2.0.0-SNAPSHOT`，已完成 V2-5 Outbox 最终一致性。
 
 ## 当前技术栈
 
@@ -85,11 +85,13 @@ docker exec smartmall-rabbitmq rabbitmqctl delete_queue -p smartmall smartmall.o
 
 商品详情缓存未命中时使用 Redisson `RLock` 控制热点 Key 重建，并在获得锁后再次检查缓存。锁等待或 Redis 异常时会有界降级到 MySQL。订单价格仍从数据库读取，库存仍使用带条件的 SQL 原子扣减；任意 SKU 库存不足时，整个数据库事务回滚。
 
-模拟支付金额始终读取订单的 `total_amount`，而不是信任客户端。支付事务提交后，生产者向 `smartmall.payment.exchange` 发布 `payment.success` 事件；消费者从 `smartmall.order.payment-success.queue` 接收事件，将订单从 `PENDING_PAYMENT` 条件更新为 `PAID` 并记录状态日志。相同订单重复支付返回原支付记录，不重复发消息。
+模拟支付金额始终读取订单的 `total_amount`，而不是信任客户端。支付记录与 `PAYMENT_SUCCESS` Outbox 事件在同一个 MySQL 事务中写入；后台调度器确认 RabbitMQ 接收事件后，将 Outbox 标记为 `SENT`。消费者从 `smartmall.order.payment-success.queue` 接收事件，将订单从 `PENDING_PAYMENT` 条件更新为 `PAID` 并记录状态日志。相同订单重复支付返回原支付记录，不创建第二条 Outbox 事件。
 
 V2-4 开启 correlated Publisher Confirm 和 mandatory Return；只有 Broker ACK 且消息成功路由才认为发布成功。消息与队列均持久化，消费者处理成功或识别出重复 `eventId` 后才手动 ACK。普通失败会携带递增 attempt 头重新发布，最多处理三次；最终失败通过主队列 DLX 进入 `smartmall.order.payment-success.dlq`。重发本身无法获得确认时，原消息会重新入队。
 
-消费前插入 `consumed_message`，它与订单更新、状态日志处于同一 MySQL 事务；相同 `eventId` 受主键约束拦截并直接 ACK。支付落库后、首次消息发布前进程崩溃的事务缺口仍由 V2-5 Outbox 解决。
+消费前插入 `consumed_message`，它与订单更新、状态日志处于同一 MySQL 事务；相同 `eventId` 受主键约束拦截并直接 ACK。
+
+V2-5 的 Outbox 调度器默认每 500ms 扫描待发送事件。多实例通过条件更新竞争处理权；发送失败按 2s 起步指数退避，默认最多尝试 10 次。处理实例崩溃后，超过 30s 的 `PROCESSING` 事件可被重新领取。若消息已发出但 `SENT` 状态尚未提交，调度器会使用原 `event_id` 再发，由消费幂等保证订单只产生一次业务效果。
 
 ## 执行测试
 
@@ -97,7 +99,7 @@ V2-4 开启 correlated Publisher Confirm 和 mandatory Return；只有 Broker AC
 .\mvnw.cmd test
 ```
 
-测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 50 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝和事件消费幂等。
+测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 55 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝、事件消费幂等，以及 Outbox 事务写入、补偿重试和租约恢复。
 
 真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-4 会向真实 RabbitMQ 发送必然失败的测试事件，验证三次处理后进入 DLQ，并清理测试死信。
 
