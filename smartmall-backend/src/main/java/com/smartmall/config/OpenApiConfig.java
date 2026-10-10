@@ -20,7 +20,7 @@ public class OpenApiConfig {
                                 .bearerFormat("JWT")))
                 .info(new Info()
                         .title("SmartMall-QA API")
-                        .version("1.0.0")
+                        .version("2.0.0")
                         .description("SmartMall backend APIs for development and automated testing."));
     }
 }

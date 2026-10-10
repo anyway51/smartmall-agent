@@ -1,6 +1,6 @@
 # smartmall-backend
 
-SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v1.0.0`，当前开发版本为 `2.0.0-SNAPSHOT`，已完成 V2-5 Outbox 最终一致性。
+SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，已完成 V2-6 并发、故障恢复、回归和发布验收。
 
 ## 当前技术栈
 
@@ -65,7 +65,7 @@ docker exec smartmall-rabbitmq rabbitmqctl delete_queue -p smartmall smartmall.o
 - Actuator：`http://localhost:8080/actuator/health`
 - RabbitMQ 管理页：`http://localhost:15672`
 
-## V1 交易接口
+## 主要交易接口
 
 - `POST /api/v1/auth/register`：注册并返回 JWT
 - `POST /api/v1/auth/login`：登录并返回 JWT
@@ -99,9 +99,9 @@ V2-5 的 Outbox 调度器默认每 500ms 扫描待发送事件。多实例通过
 .\mvnw.cmd test
 ```
 
-测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 55 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝、事件消费幂等，以及 Outbox 事务写入、补偿重试和租约恢复。
+测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 56 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝、事件消费幂等、Outbox 事务原子性、补偿重试和租约恢复。
 
-真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-4 会向真实 RabbitMQ 发送必然失败的测试事件，验证三次处理后进入 DLQ，并清理测试死信。
+真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-4 会向真实 RabbitMQ 发送必然失败的测试事件，验证三次处理后进入 DLQ，并清理测试死信。V2-6 另有显式启用的故障组，会临时停止 Redis 和 RabbitMQ，再验证降级与自动恢复。
 
 ## 停止本地基础设施
 

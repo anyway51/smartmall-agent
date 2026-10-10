@@ -84,7 +84,12 @@ def rabbit_connection(settings: Settings) -> Iterator[BlockingConnection]:
         )
     yield connection
     if connection.is_open:
-        connection.close()
+        try:
+            connection.close()
+        except pika.exceptions.AMQPError:
+            # Fault-recovery tests intentionally restart RabbitMQ, which
+            # invalidates the session-scoped connection before teardown.
+            pass
 
 
 @pytest.fixture(scope="session", autouse=True)

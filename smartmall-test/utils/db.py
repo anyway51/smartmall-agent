@@ -128,6 +128,14 @@ class DatabaseClient:
             )
         )
 
+    def get_outbox_by_payment_id(self, payment_id: int) -> dict | None:
+        return self.fetch_one(
+            "SELECT id, event_id, aggregate_id, event_type, status, attempts, "
+            "next_attempt_at, locked_at, locked_by, last_error, sent_at "
+            "FROM outbox_event WHERE aggregate_id = %s",
+            (payment_id,),
+        )
+
     def cleanup_test_data(
         self,
         usernames: Iterable[str],

@@ -8,11 +8,11 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - `smartmall-agent`：后续使用 Spring AI 构建的智能购物助手。
 - `smartmall-test`：Python + pytest 自动化测试工程。
 
-**V1：基础商城与基础自动化测试** 已完成。V1 使用模块化单体，不提前拆分微服务，也不加入 Redis、RabbitMQ 和 Agent。
+**V1：基础商城与基础自动化测试** 和 **V2：缓存、消息与一致性** 均已完成。项目继续保持模块化单体，不为了堆叠技术提前拆分微服务。
 
-当前稳定版本：**v1.0.0**。
+当前稳定版本：**v2.0.0**。
 
-当前开发阶段：**V2-5 Outbox 最终一致性已完成**。支付链路现已具备事务 Outbox、补偿扫描、投递退避、处理租约，以及 V2-4 的 Publisher Confirm、手动 ACK、DLQ 和消费幂等。
+当前阶段：**V2-6 已完成并通过发布验收**。支付链路具备事务 Outbox、补偿扫描、投递退避、处理租约、Publisher Confirm、手动 ACK、DLQ 和消费幂等，并完成 Redis、RabbitMQ 真实故障恢复验证。
 
 目前已经具备：
 
@@ -26,11 +26,11 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - 下单事务与库存不足整体回滚
 - 统一 API 响应、参数校验和异常处理
 - Swagger UI 接口文档
-- 55 个 JUnit、Mockito 和 Spring Boot 自动化测试
+- 56 个 JUnit、Mockito 和 Spring Boot 自动化测试
 - 独立的 Python + pytest 自动化测试工程
 - API Client、fixture、参数化、鉴权与数据权限测试
 - MySQL 数据断言、事务回滚验证和测试数据清理
-- 46 个通过真实 HTTP、MySQL、Redis 和 RabbitMQ 执行的 pytest 测试
+- 48 个 pytest 场景：46 个日常回归，加 2 个显式启用的 Docker 故障恢复测试
 - Redis 与 RabbitMQ 的本地容器、健康检查和自动化连通性测试
 - Redis 商品详情缓存、缓存穿透保护、随机 TTL 和故障降级
 - Redisson 热点商品缓存重建锁与锁内二次检查
@@ -42,6 +42,7 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - RabbitMQ 三次有界处理、失败重发、DLQ 路由和 `x-death` 自动化验收
 - `consumed_message` 事件去重表与订单状态更新的同一数据库事务
 - `payment` 与 `outbox_event` 同事务写入、后台补偿投递和故障恢复
+- Redis 停机时商品查询降级到 MySQL、RabbitMQ 恢复后 Outbox 自动补发的发布验收
 
 ## V1 目标
 
@@ -66,6 +67,8 @@ Python 测试工程的 PyCharm 配置和运行方式见 [smartmall-test/README.m
 V2 的子版本和验收边界见 [docs/v2-scope.md](docs/v2-scope.md)，本地基础设施说明见 [docs/v2-infrastructure.md](docs/v2-infrastructure.md)。
 
 V1 的最终测试结果、完成标准和已知限制见 [docs/v1.0.0-acceptance.md](docs/v1.0.0-acceptance.md)。
+
+V2 的最终测试结果、故障恢复结论和已知限制见 [docs/v2.0.0-acceptance.md](docs/v2.0.0-acceptance.md)。
 
 ## 版本路线
 

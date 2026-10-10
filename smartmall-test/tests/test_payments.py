@@ -57,6 +57,8 @@ def test_payment_is_persisted_and_eventually_marks_order_paid(
     assert consumed is not None
     assert consumed["payment_id"] == payment["id"]
     assert consumed["event_type"] == "PAYMENT_SUCCESS"
+    outbox = wait_for_outbox_status(db, payment["id"], "SENT")
+    assert outbox["event_id"] == consumed["event_id"]
 
     queried = assert_success(
         payment_client.get_payment(authenticated_user["token"], order["id"])
@@ -110,4 +112,23 @@ def wait_for_order_status(
     raise AssertionError(
         f"Order {order_id} did not become {expected_status} within {timeout_seconds}s; "
         f"last order={last_order}"
+    )
+
+
+def wait_for_outbox_status(
+    db: DatabaseClient,
+    payment_id: int,
+    expected_status: str,
+    timeout_seconds: float = 5.0,
+) -> dict:
+    deadline = time.monotonic() + timeout_seconds
+    last_outbox = None
+    while time.monotonic() < deadline:
+        last_outbox = db.get_outbox_by_payment_id(payment_id)
+        if last_outbox is not None and last_outbox["status"] == expected_status:
+            return last_outbox
+        time.sleep(0.1)
+    raise AssertionError(
+        f"Payment {payment_id} outbox did not become {expected_status} "
+        f"within {timeout_seconds}s; last outbox={last_outbox}"
     )

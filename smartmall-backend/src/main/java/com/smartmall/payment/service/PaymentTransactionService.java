@@ -87,7 +87,9 @@ public class PaymentTransactionService {
         outboxEvent.setStatus("PENDING");
         outboxEvent.setAttempts(0);
         outboxEvent.setNextAttemptAt(LocalDateTime.now());
-        outboxMapper.insert(outboxEvent);
+        if (outboxMapper.insert(outboxEvent) != 1) {
+            throw new IllegalStateException("Payment outbox event was not inserted");
+        }
     }
 
     private String toJson(PaymentSuccessEvent event) {
