@@ -2,15 +2,19 @@ package com.smartmall.agent;
 
 import com.smartmall.agent.model.AgentModelUnavailableException;
 import com.smartmall.agent.model.SpringAiAgentModelClient;
+import com.smartmall.agent.tool.ShoppingAgentTools;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,15 +25,25 @@ class SpringAiAgentModelClientTest {
 
     @Test
     void shouldUseSpringAiChatClientForModelCall() {
-        ChatModel stubModel = prompt -> new ChatResponse(List.of(
-                new Generation(new AssistantMessage("stub model answer"))));
+        AtomicReference<Prompt> capturedPrompt = new AtomicReference<>();
+        ChatModel stubModel = prompt -> {
+            capturedPrompt.set(prompt);
+            return new ChatResponse(List.of(
+                    new Generation(new AssistantMessage("stub model answer"))));
+        };
         ObjectProvider<ChatClient.Builder> builders = mockProvider();
         when(builders.getIfAvailable()).thenReturn(ChatClient.builder(stubModel));
+        ShoppingAgentTools tools = mock(ShoppingAgentTools.class);
 
-        SpringAiAgentModelClient client = new SpringAiAgentModelClient(builders);
+        SpringAiAgentModelClient client = new SpringAiAgentModelClient(builders, tools);
 
         assertThat(client.chat("system instruction", "hello"))
                 .isEqualTo("stub model answer");
+        assertThat(capturedPrompt.get().getOptions()).isInstanceOf(ToolCallingChatOptions.class);
+        ToolCallingChatOptions options = (ToolCallingChatOptions) capturedPrompt.get().getOptions();
+        assertThat(options.getToolCallbacks())
+                .extracting(callback -> callback.getToolDefinition().name())
+                .containsExactlyInAnyOrder("search_products", "get_product_detail", "get_inventory");
     }
 
     @Test
@@ -37,7 +51,9 @@ class SpringAiAgentModelClientTest {
         ObjectProvider<ChatClient.Builder> builders = mockProvider();
         when(builders.getIfAvailable()).thenReturn(null);
 
-        SpringAiAgentModelClient client = new SpringAiAgentModelClient(builders);
+        SpringAiAgentModelClient client = new SpringAiAgentModelClient(
+                builders,
+                mock(ShoppingAgentTools.class));
 
         assertThatThrownBy(() -> client.chat("system instruction", "hello"))
                 .isInstanceOf(AgentModelUnavailableException.class)

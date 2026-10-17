@@ -44,7 +44,7 @@ class ShoppingAgentServiceTest {
 
         assertThat(response.answer()).isEqualTo("Here is a keyboard suggestion.");
         assertThat(response.model()).isEqualTo("test-model");
-        assertThat(response.mode()).isEqualTo("CHAT_ONLY");
+        assertThat(response.mode()).isEqualTo("READ_ONLY_TOOLS");
         verify(modelClient).chat(contains("testuser"), contains("recommend a keyboard"));
     }
 
