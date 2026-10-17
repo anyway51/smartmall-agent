@@ -38,6 +38,22 @@ spring:
         acknowledge-mode: manual
         default-requeue-rejected: false
         prefetch: 10
+  ai:
+    model:
+      chat: ${SMARTMALL_AI_MODEL_CHAT:none}
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+    openai:
+      api-key: ${SMARTMALL_AI_API_KEY:}
+      base-url: ${SMARTMALL_AI_BASE_URL:https://api.openai.com}
+      chat:
+        options:
+          model: ${SMARTMALL_AI_CHAT_MODEL:gpt-4o-mini}
+          temperature: ${SMARTMALL_AI_TEMPERATURE:0.2}
 
 mybatis:
   mapper-locations: classpath:mappers/**/*.xml
@@ -63,6 +79,14 @@ management:
       show-details: always
 
 smartmall:
+  agent:
+    enabled: ${SMARTMALL_AGENT_ENABLED:false}
+    model: ${SMARTMALL_AI_CHAT_MODEL:gpt-4o-mini}
+    system-prompt: >-
+      You are the SmartMall shopping assistant. Answer clearly and concisely in the user's language.
+      This is the V3-0 chat-only stage: no business tools are available yet. Never claim that you
+      queried live products, inventory, orders, users, or payments. If the user asks for live
+      SmartMall data or an operation, explain that the capability will be enabled in a later stage.
   redis:
     redisson:
       enabled: ${SMARTMALL_REDISSON_ENABLED:true}

@@ -1,6 +1,6 @@
 # smartmall-backend
 
-SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，已完成 V2-6 并发、故障恢复、回归和发布验收。
+SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，当前开发版本为 `3.0.0-SNAPSHOT`，V3-0 已完成 Spring AI 基础对话接入。
 
 ## 当前技术栈
 
@@ -8,6 +8,7 @@ SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，已�
 - Maven
 - MySQL、Flyway
 - Redis、Redisson、RabbitMQ
+- Spring AI 1.1、OpenAI 兼容 Chat Model
 - MyBatis
 - Spring Security、BCrypt、JWT
 - OpenAPI、Swagger UI
@@ -23,6 +24,19 @@ Copy-Item .env.example .env
 
 然后把 `.env` 中的本地数据库密码替换为自己的值。
 同时把 `SMARTMALL_JWT_SECRET` 设置为至少 32 字节的随机字符串。真实 `.env` 不会提交到 Git。
+
+V3-0 默认关闭 Agent，因此没有模型 API Key 时，商城后端和原有测试仍可正常运行。要启用基础聊天，在 `.env` 中设置：
+
+```properties
+SMARTMALL_AGENT_ENABLED=true
+SMARTMALL_AI_MODEL_CHAT=openai
+SMARTMALL_AI_API_KEY=你的模型服务密钥
+SMARTMALL_AI_BASE_URL=https://api.openai.com
+SMARTMALL_AI_CHAT_MODEL=gpt-4o-mini
+SMARTMALL_AI_TEMPERATURE=0.2
+```
+
+`SMARTMALL_AI_BASE_URL` 和模型名可以替换为所使用的 OpenAI 兼容服务参数。API Key 只写入被 Git 忽略的 `.env`，不要写入 `application.yml` 或提交到仓库。
 
 ## 启动本地基础设施
 
@@ -64,6 +78,7 @@ docker exec smartmall-rabbitmq rabbitmqctl delete_queue -p smartmall smartmall.o
 - Swagger UI：`http://localhost:8080/swagger-ui.html`
 - Actuator：`http://localhost:8080/actuator/health`
 - RabbitMQ 管理页：`http://localhost:15672`
+- V3-0 Agent：`POST http://localhost:8080/api/v1/agent/chat`
 
 ## 主要交易接口
 
@@ -78,6 +93,16 @@ docker exec smartmall-rabbitmq rabbitmqctl delete_queue -p smartmall smartmall.o
 - `GET /api/v1/orders/{orderId}/payments`：查询本人订单的支付记录
 
 在 Swagger 中先调用注册或登录接口，复制响应中的 `accessToken`，再点击页面右上角 `Authorize`，粘贴 Token（不需要手工添加 `Bearer `），即可调用带锁图标的用户和订单接口。
+
+基础聊天请求体示例：
+
+```json
+{
+  "message": "请介绍一下机械键盘的常见轴体"
+}
+```
+
+V3-0 只证明 Spring Boot 能安全调用模型，响应中的 `mode` 为 `CHAT_ONLY`。它没有商品、库存或订单工具，不能查询 SmartMall 实时业务数据；这些能力从 V3-1 开始加入。
 
 创建订单必须携带 8～100 位的 `Idempotency-Key` 请求头。一次新的用户操作使用新 Key；网络重试必须复用原 Key。第一次成功创建返回 `201`，相同 Key 和相同请求内容的重试返回原订单与 `200`；同一个 Key 改变请求内容返回 `409 IDEMPOTENCY_KEY_REUSED`。
 
@@ -99,7 +124,7 @@ V2-5 的 Outbox 调度器默认每 500ms 扫描待发送事件。多实例通过
 .\mvnw.cmd test
 ```
 
-测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 56 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝、事件消费幂等、Outbox 事务原子性、补偿重试和租约恢复。
+测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 65 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝、事件消费幂等、Outbox 事务原子性、补偿重试、租约恢复以及 V3-0 Spring AI 调用、Agent 配置、认证、输入校验和异常隔离。
 
 真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-4 会向真实 RabbitMQ 发送必然失败的测试事件，验证三次处理后进入 DLQ，并清理测试死信。V2-6 另有显式启用的故障组，会临时停止 Redis 和 RabbitMQ，再验证降级与自动恢复。
 

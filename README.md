@@ -2,17 +2,16 @@
 
 SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电商项目。
 
-项目由三部分组成：
+项目由两套工程组成：
 
-- `smartmall-backend`：Java + Spring Boot 商城后端。
-- `smartmall-agent`：后续使用 Spring AI 构建的智能购物助手。
+- `smartmall-backend`：Java + Spring Boot 商城后端；V3 的 Spring AI Agent 也在该工程内，与现有业务服务集成。
 - `smartmall-test`：Python + pytest 自动化测试工程。
 
 **V1：基础商城与基础自动化测试** 和 **V2：缓存、消息与一致性** 均已完成。项目继续保持模块化单体，不为了堆叠技术提前拆分微服务。
 
-当前稳定版本：**v2.0.0**。
+当前稳定版本：**v2.0.0**；当前开发版本：**3.0.0-SNAPSHOT**。
 
-当前阶段：**V2-6 已完成并通过发布验收**。支付链路具备事务 Outbox、补偿扫描、投递退避、处理租约、Publisher Confirm、手动 ACK、DLQ 和消费幂等，并完成 Redis、RabbitMQ 真实故障恢复验证。
+当前阶段：**V3-0 已完成**。项目已接入 Spring AI，提供受 JWT 保护的基础聊天接口、模型开关、OpenAI 兼容配置和安全的未配置/调用失败响应；商品、库存和订单 Tool Calling 从 V3-1 开始实现。
 
 目前已经具备：
 
@@ -43,6 +42,9 @@ SmartMall-QA 是一个面向测试开发学习与面试展示的 API-first 电�
 - `consumed_message` 事件去重表与订单状态更新的同一数据库事务
 - `payment` 与 `outbox_event` 同事务写入、后台补偿投递和故障恢复
 - Redis 停机时商品查询降级到 MySQL、RabbitMQ 恢复后 Outbox 自动补发的发布验收
+- Spring AI 1.1、基础购物助手聊天接口和模型故障隔离
+- Agent 输入校验、JWT 保护和聊天能力边界提示
+- 65 个 Java 自动化测试（包含 9 个 V3-0 Agent 测试）
 
 ## V1 目标
 
@@ -69,6 +71,8 @@ V2 的子版本和验收边界见 [docs/v2-scope.md](docs/v2-scope.md)，本地�
 V1 的最终测试结果、完成标准和已知限制见 [docs/v1.0.0-acceptance.md](docs/v1.0.0-acceptance.md)。
 
 V2 的最终测试结果、故障恢复结论和已知限制见 [docs/v2.0.0-acceptance.md](docs/v2.0.0-acceptance.md)。
+
+V3 的子版本和 Agent 能力边界见 [docs/v3-scope.md](docs/v3-scope.md)。
 
 ## 版本路线
 
