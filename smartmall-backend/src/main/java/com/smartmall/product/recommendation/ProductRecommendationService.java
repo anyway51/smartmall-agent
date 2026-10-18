@@ -75,7 +75,6 @@ public class ProductRecommendationService {
 
         return recommend(criteria, MAX_LIMIT).stream()
                 .filter(candidate -> candidate.skuId() != sourceSkuId)
-                .filter(candidate -> candidate.productId() != source.getProductId())
                 .limit(limit)
                 .map(candidate -> new ProductRecommendationResponse(
                         candidate.productId(), candidate.productName(), candidate.skuId(), candidate.skuCode(),

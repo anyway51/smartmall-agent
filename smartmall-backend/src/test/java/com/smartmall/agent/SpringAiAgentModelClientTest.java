@@ -1,5 +1,6 @@
 package com.smartmall.agent;
 
+import com.smartmall.agent.memory.AgentMessage;
 import com.smartmall.agent.model.AgentModelUnavailableException;
 import com.smartmall.agent.model.SpringAiAgentModelClient;
 import com.smartmall.agent.tool.ShoppingAgentTools;
@@ -37,8 +38,14 @@ class SpringAiAgentModelClientTest {
 
         SpringAiAgentModelClient client = new SpringAiAgentModelClient(builders, tools);
 
-        assertThat(client.chat("system instruction", "hello"))
+        assertThat(client.chat(
+                "system instruction",
+                List.of(
+                        new AgentMessage(AgentMessage.Role.USER, "earlier question"),
+                        new AgentMessage(AgentMessage.Role.ASSISTANT, "earlier answer")),
+                "hello"))
                 .isEqualTo("stub model answer");
+        assertThat(capturedPrompt.get().getInstructions()).hasSize(4);
         assertThat(capturedPrompt.get().getOptions()).isInstanceOf(ToolCallingChatOptions.class);
         ToolCallingChatOptions options = (ToolCallingChatOptions) capturedPrompt.get().getOptions();
         assertThat(options.getToolCallbacks())
@@ -61,7 +68,7 @@ class SpringAiAgentModelClientTest {
                 builders,
                 mock(ShoppingAgentTools.class));
 
-        assertThatThrownBy(() -> client.chat("system instruction", "hello"))
+        assertThatThrownBy(() -> client.chat("system instruction", List.of(), "hello"))
                 .isInstanceOf(AgentModelUnavailableException.class)
                 .hasMessageContaining("No Spring AI chat model");
     }

@@ -28,10 +28,10 @@ public class AgentController {
     }
 
     @PostMapping("/chat")
-    @Operation(summary = "Chat with the V3-0 shopping assistant (no business tools yet)")
+    @Operation(summary = "Chat with the shopping assistant using optional short-term conversation memory")
     public ApiResponse<AgentChatResponse> chat(
             @AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody AgentChatRequest request) {
-        return ApiResponse.success(shoppingAgentService.chat(user, request.message()));
+        return ApiResponse.success(shoppingAgentService.chat(user, request));
     }
 }

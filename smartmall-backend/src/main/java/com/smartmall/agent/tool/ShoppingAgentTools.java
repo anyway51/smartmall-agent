@@ -23,14 +23,17 @@ public class ShoppingAgentTools {
     private final ProductService productService;
     private final InventoryService inventoryService;
     private final ProductRecommendationService recommendationService;
+    private final AgentToolCallTracker toolCallTracker;
 
     public ShoppingAgentTools(
             ProductService productService,
             InventoryService inventoryService,
-            ProductRecommendationService recommendationService) {
+            ProductRecommendationService recommendationService,
+            AgentToolCallTracker toolCallTracker) {
         this.productService = productService;
         this.inventoryService = inventoryService;
         this.recommendationService = recommendationService;
+        this.toolCallTracker = toolCallTracker;
     }
 
     @Tool(
@@ -54,9 +57,11 @@ public class ShoppingAgentTools {
     public AgentToolResult<ProductDetailResponse> getProductDetail(
             @ToolParam(description = "The positive SmartMall product ID") long productId) {
         try {
+            ProductDetailResponse detail = productService.findProduct(productId);
+            toolCallTracker.recordSkus(detail.skus().stream().map(sku -> sku.id()).toList());
             return AgentToolResult.success(
                     "Product detail loaded from SmartMall.",
-                    productService.findProduct(productId));
+                    detail);
         } catch (BusinessException exception) {
             return AgentToolResult.failure(exception.getCode(), exception.getMessage());
         }
@@ -69,9 +74,11 @@ public class ShoppingAgentTools {
     public AgentToolResult<InventoryResponse> getInventory(
             @ToolParam(description = "The positive SmartMall SKU ID") long skuId) {
         try {
+            InventoryResponse inventory = inventoryService.getBySkuId(skuId);
+            toolCallTracker.recordSku(skuId);
             return AgentToolResult.success(
                     "Inventory loaded from SmartMall.",
-                    inventoryService.getBySkuId(skuId));
+                    inventory);
         } catch (BusinessException exception) {
             return AgentToolResult.failure(exception.getCode(), exception.getMessage());
         }
@@ -102,6 +109,7 @@ public class ShoppingAgentTools {
 
         List<ProductRecommendationResponse> recommendations = recommendationService.recommend(
                 new RecommendationCriteria(category, maxBudget, useCase, preferences), limit);
+        toolCallTracker.recordSkus(recommendations.stream().map(ProductRecommendationResponse::skuId).toList());
         String message = recommendations.isEmpty()
                 ? "No in-stock SmartMall SKU satisfies all supplied constraints. Explain this clearly and ask which constraint may be relaxed."
                 : "Ranked " + recommendations.size() + " live in-stock SmartMall SKU recommendation(s).";
@@ -119,6 +127,7 @@ public class ShoppingAgentTools {
         }
         try {
             List<SkuComparisonResponse> comparisons = recommendationService.compareSkus(skuIds);
+            toolCallTracker.recordSkus(comparisons.stream().map(SkuComparisonResponse::skuId).toList());
             return AgentToolResult.success("Loaded live comparison data for " + comparisons.size() + " SKU(s).", comparisons);
         } catch (BusinessException exception) {
             return AgentToolResult.failure(exception.getCode(), exception.getMessage());
@@ -134,6 +143,7 @@ public class ShoppingAgentTools {
             @ToolParam(required = false, description = "Number of alternatives from 1 to 5; defaults to 3") Integer limit) {
         try {
             List<ProductRecommendationResponse> alternatives = recommendationService.findAlternatives(skuId, limit);
+            toolCallTracker.recordSkus(alternatives.stream().map(ProductRecommendationResponse::skuId).toList());
             String message = alternatives.isEmpty()
                     ? "No in-stock alternative was found near the original SKU constraints."
                     : "Found " + alternatives.size() + " in-stock alternative SKU(s).";

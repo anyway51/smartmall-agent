@@ -63,6 +63,7 @@ class ProductRecommendationServiceIntegrationTest {
 
         assertThat(results).isNotEmpty();
         assertThat(results).noneMatch(result -> result.skuId() == 17L);
+        assertThat(results).anyMatch(result -> result.skuId() == 16L);
         assertThat(results).allSatisfy(result -> {
             assertThat(result.category()).isEqualTo("MOUSE");
             assertThat(result.availableQuantity()).isPositive();

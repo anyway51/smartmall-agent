@@ -48,6 +48,20 @@ class AgentControllerIntegrationTest {
     }
 
     @Test
+    void shouldValidateConversationIdFormatBeforeCallingModel() throws Exception {
+        String token = registerAndGetToken();
+
+        mockMvc.perform(post("/api/v1/agent/chat")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"hello\",\"conversationId\":\"bad id\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.data.conversationId")
+                        .value("Conversation ID must contain 8 to 64 letters, numbers, underscores or hyphens"));
+    }
+
+    @Test
     void shouldExplainWhenAgentHasNotBeenConfigured() throws Exception {
         String token = registerAndGetToken();
 

@@ -1,18 +1,32 @@
 package com.smartmall.agent;
 
 import com.smartmall.agent.config.AgentProperties;
+import com.smartmall.agent.dto.AgentChatRequest;
 import com.smartmall.agent.dto.AgentChatResponse;
+import com.smartmall.agent.memory.AgentConversationExecutor;
+import com.smartmall.agent.memory.AgentConversationMemoryService;
+import com.smartmall.agent.memory.AgentConversationState;
+import com.smartmall.agent.memory.ShoppingState;
+import com.smartmall.agent.memory.ShoppingStateExtractor;
 import com.smartmall.agent.model.AgentModelClient;
 import com.smartmall.agent.model.AgentModelUnavailableException;
 import com.smartmall.agent.service.ShoppingAgentService;
+import com.smartmall.agent.tool.AgentToolCallTracker;
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.security.AuthenticatedUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.function.Supplier;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +35,10 @@ class ShoppingAgentServiceTest {
 
     private AgentProperties properties;
     private AgentModelClient modelClient;
+    private AgentConversationMemoryService memoryService;
+    private ShoppingStateExtractor stateExtractor;
+    private AgentConversationExecutor conversationExecutor;
+    private AgentToolCallTracker toolCallTracker;
     private ShoppingAgentService service;
 
     @BeforeEach
@@ -30,22 +48,57 @@ class ShoppingAgentServiceTest {
         properties.setModel("test-model");
         properties.setSystemPrompt("You are a test shopping assistant.");
         modelClient = mock(AgentModelClient.class);
-        service = new ShoppingAgentService(properties, modelClient);
+        memoryService = mock(AgentConversationMemoryService.class);
+        stateExtractor = mock(ShoppingStateExtractor.class);
+        conversationExecutor = mock(AgentConversationExecutor.class);
+        toolCallTracker = mock(AgentToolCallTracker.class);
+        service = new ShoppingAgentService(
+                properties,
+                modelClient,
+                memoryService,
+                stateExtractor,
+                conversationExecutor,
+                toolCallTracker);
+
+        when(conversationExecutor.execute(anyLong(), anyString(), any())).thenAnswer(invocation -> {
+            Supplier<?> action = invocation.getArgument(2);
+            return action.get();
+        });
+        when(memoryService.load(anyLong(), anyString())).thenAnswer(invocation ->
+                AgentConversationState.empty(invocation.getArgument(0), invocation.getArgument(1)));
+        when(stateExtractor.merge(any(), anyString())).thenReturn(ShoppingState.empty());
+        when(toolCallTracker.finishTurn()).thenReturn(List.of());
     }
 
     @Test
-    void shouldSendSystemAndUserMessagesToConfiguredModel() {
-        when(modelClient.chat(contains("testuser"), contains("recommend a keyboard")))
+    void shouldReuseConversationIdAndPersistSuccessfulTurn() {
+        when(modelClient.chat(contains("testuser"), eq(List.of()), contains("recommend a keyboard")))
                 .thenReturn("Here is a keyboard suggestion.");
 
         AgentChatResponse response = service.chat(
                 new AuthenticatedUser(1L, "testuser"),
-                "recommend a keyboard");
+                new AgentChatRequest("recommend a keyboard", "conversation-123"));
 
         assertThat(response.answer()).isEqualTo("Here is a keyboard suggestion.");
         assertThat(response.model()).isEqualTo("test-model");
-        assertThat(response.mode()).isEqualTo("SHOPPING_RECOMMENDATION");
-        verify(modelClient).chat(contains("testuser"), contains("recommend a keyboard"));
+        assertThat(response.mode()).isEqualTo("MULTI_TURN_SHOPPING_GUIDE");
+        assertThat(response.conversationId()).isEqualTo("conversation-123");
+        verify(memoryService).completeTurn(
+                any(AgentConversationState.class),
+                eq(ShoppingState.empty()),
+                eq("recommend a keyboard"),
+                eq("Here is a keyboard suggestion."));
+    }
+
+    @Test
+    void shouldGenerateConversationIdForFirstTurn() {
+        when(modelClient.chat(anyString(), eq(List.of()), eq("hello"))).thenReturn("hello");
+
+        AgentChatResponse response = service.chat(
+                new AuthenticatedUser(1L, "testuser"),
+                new AgentChatRequest("hello", null));
+
+        assertThat(response.conversationId()).matches("[0-9a-f-]{36}");
     }
 
     @Test
@@ -53,7 +106,7 @@ class ShoppingAgentServiceTest {
         properties.setEnabled(false);
 
         assertThatThrownBy(() -> service.chat(
-                new AuthenticatedUser(1L, "testuser"), "hello"))
+                new AuthenticatedUser(1L, "testuser"), new AgentChatRequest("hello", null)))
                 .isInstanceOfSatisfying(BusinessException.class, exception -> {
                     assertThat(exception.getStatus().value()).isEqualTo(503);
                     assertThat(exception.getCode()).isEqualTo("AGENT_NOT_CONFIGURED");
@@ -62,11 +115,11 @@ class ShoppingAgentServiceTest {
 
     @Test
     void shouldReportUnavailableModelConfiguration() {
-        when(modelClient.chat(contains("testuser"), contains("hello")))
+        when(modelClient.chat(anyString(), eq(List.of()), eq("hello")))
                 .thenThrow(new AgentModelUnavailableException("No model configured"));
 
         assertThatThrownBy(() -> service.chat(
-                new AuthenticatedUser(1L, "testuser"), "hello"))
+                new AuthenticatedUser(1L, "testuser"), new AgentChatRequest("hello", null)))
                 .isInstanceOfSatisfying(BusinessException.class, exception -> {
                     assertThat(exception.getStatus().value()).isEqualTo(503);
                     assertThat(exception.getCode()).isEqualTo("AGENT_MODEL_UNAVAILABLE");
@@ -75,11 +128,11 @@ class ShoppingAgentServiceTest {
 
     @Test
     void shouldHideProviderFailureDetailsFromApiClients() {
-        when(modelClient.chat(contains("testuser"), contains("hello")))
+        when(modelClient.chat(anyString(), eq(List.of()), eq("hello")))
                 .thenThrow(new IllegalStateException("provider secret or internal detail"));
 
         assertThatThrownBy(() -> service.chat(
-                new AuthenticatedUser(1L, "testuser"), "hello"))
+                new AuthenticatedUser(1L, "testuser"), new AgentChatRequest("hello", null)))
                 .isInstanceOfSatisfying(BusinessException.class, exception -> {
                     assertThat(exception.getStatus().value()).isEqualTo(502);
                     assertThat(exception.getCode()).isEqualTo("AGENT_MODEL_ERROR");

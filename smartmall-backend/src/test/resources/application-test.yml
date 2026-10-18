@@ -33,6 +33,8 @@ management:
 smartmall:
   agent:
     enabled: false
+    memory:
+      enabled: false
   redis:
     redisson:
       enabled: false

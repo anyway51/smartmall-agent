@@ -1,6 +1,7 @@
 package com.smartmall.agent;
 
 import com.smartmall.agent.tool.AgentToolResult;
+import com.smartmall.agent.tool.AgentToolCallTracker;
 import com.smartmall.agent.tool.ShoppingAgentTools;
 import com.smartmall.common.exception.ResourceNotFoundException;
 import com.smartmall.inventory.dto.InventoryResponse;
@@ -30,6 +31,7 @@ class ShoppingAgentToolsTest {
     private ProductService productService;
     private InventoryService inventoryService;
     private ProductRecommendationService recommendationService;
+    private AgentToolCallTracker toolCallTracker;
     private ShoppingAgentTools tools;
 
     @BeforeEach
@@ -37,7 +39,8 @@ class ShoppingAgentToolsTest {
         productService = mock(ProductService.class);
         inventoryService = mock(InventoryService.class);
         recommendationService = mock(ProductRecommendationService.class);
-        tools = new ShoppingAgentTools(productService, inventoryService, recommendationService);
+        toolCallTracker = mock(AgentToolCallTracker.class);
+        tools = new ShoppingAgentTools(productService, inventoryService, recommendationService, toolCallTracker);
     }
 
     @Test
