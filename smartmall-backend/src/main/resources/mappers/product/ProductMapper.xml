@@ -42,4 +42,40 @@
           AND ps.status = 'ACTIVE'
           AND p.status = 'ON_SALE'
     </select>
+
+    <sql id="recommendationCatalogColumns">
+        SELECT p.id AS product_id,
+               p.name AS product_name,
+               p.subtitle,
+               p.category,
+               p.brand,
+               p.use_cases,
+               p.tags,
+               ps.id AS sku_id,
+               ps.sku_code,
+               ps.name AS sku_name,
+               ps.price,
+               ps.color,
+               ps.connection_type,
+               ps.switch_type,
+               ps.noise_level,
+               COALESCE(i.available_quantity, 0) AS available_quantity
+        FROM product p
+        JOIN product_sku ps ON ps.product_id = p.id
+        LEFT JOIN inventory i ON i.sku_id = ps.id
+    </sql>
+
+    <select id="findRecommendationCatalog" resultType="CatalogSku">
+        <include refid="recommendationCatalogColumns"/>
+        WHERE p.status = 'ON_SALE'
+          AND ps.status = 'ACTIVE'
+        ORDER BY p.id, ps.id
+    </select>
+
+    <select id="findRecommendationSkuById" resultType="CatalogSku">
+        <include refid="recommendationCatalogColumns"/>
+        WHERE p.status = 'ON_SALE'
+          AND ps.status = 'ACTIVE'
+          AND ps.id = #{skuId}
+    </select>
 </mapper>

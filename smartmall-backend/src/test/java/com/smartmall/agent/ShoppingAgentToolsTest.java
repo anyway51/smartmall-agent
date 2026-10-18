@@ -8,6 +8,10 @@ import com.smartmall.inventory.service.InventoryService;
 import com.smartmall.product.dto.ProductDetailResponse;
 import com.smartmall.product.dto.ProductSummaryResponse;
 import com.smartmall.product.dto.SkuResponse;
+import com.smartmall.product.recommendation.ProductRecommendationResponse;
+import com.smartmall.product.recommendation.ProductRecommendationService;
+import com.smartmall.product.recommendation.RecommendationCriteria;
+import com.smartmall.product.recommendation.SkuComparisonResponse;
 import com.smartmall.product.service.ProductService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,13 +29,15 @@ class ShoppingAgentToolsTest {
 
     private ProductService productService;
     private InventoryService inventoryService;
+    private ProductRecommendationService recommendationService;
     private ShoppingAgentTools tools;
 
     @BeforeEach
     void setUp() {
         productService = mock(ProductService.class);
         inventoryService = mock(InventoryService.class);
-        tools = new ShoppingAgentTools(productService, inventoryService);
+        recommendationService = mock(ProductRecommendationService.class);
+        tools = new ShoppingAgentTools(productService, inventoryService, recommendationService);
     }
 
     @Test
@@ -99,5 +105,59 @@ class ShoppingAgentToolsTest {
         assertThat(result.success()).isFalse();
         assertThat(result.code()).isEqualTo("INVENTORY_NOT_FOUND");
         assertThat(result.data()).isNull();
+    }
+
+    @Test
+    void shouldRequireAtLeastOneRecommendationConstraint() {
+        AgentToolResult<List<ProductRecommendationResponse>> result = tools.recommendProducts(
+                null, null, null, null, null);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.code()).isEqualTo("RECOMMENDATION_CRITERIA_REQUIRED");
+    }
+
+    @Test
+    void shouldDelegateGroundedRecommendationToBackendService() {
+        ProductRecommendationResponse recommendation = new ProductRecommendationResponse(
+                1L, "Keyboard", 2L, "KB-SILENT", "Silent Red", new BigDecimal("459.00"),
+                10, "KEYBOARD", "SmartMall", "Black", "WIRED", "SILENT_RED", "LOW",
+                98, List.of("Matches quiet preference"));
+        RecommendationCriteria criteria = new RecommendationCriteria(
+                "KEYBOARD", new BigDecimal("500"), "office", "quiet");
+        when(recommendationService.recommend(criteria, 3)).thenReturn(List.of(recommendation));
+
+        AgentToolResult<List<ProductRecommendationResponse>> result = tools.recommendProducts(
+                "KEYBOARD", new BigDecimal("500"), "office", "quiet", 3);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.data()).containsExactly(recommendation);
+        verify(recommendationService).recommend(criteria, 3);
+    }
+
+    @Test
+    void shouldCompareAtLeastTwoLiveSkus() {
+        List<SkuComparisonResponse> comparison = List.of(
+                new SkuComparisonResponse(1L, "Keyboard", 1L, "KB-1", "Brown", new BigDecimal("399"),
+                        20, "KEYBOARD", "SmartMall", "office", "mechanical", "Brown", "WIRED", "BROWN", "MEDIUM"),
+                new SkuComparisonResponse(1L, "Keyboard", 2L, "KB-2", "Silent", new BigDecimal("459"),
+                        10, "KEYBOARD", "SmartMall", "office", "quiet", "Black", "WIRED", "SILENT_RED", "LOW"));
+        when(recommendationService.compareSkus(List.of(1L, 2L))).thenReturn(comparison);
+
+        AgentToolResult<List<SkuComparisonResponse>> result = tools.compareSkus(List.of(1L, 2L));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.data()).hasSize(2);
+        verify(recommendationService).compareSkus(List.of(1L, 2L));
+    }
+
+    @Test
+    void shouldReturnRankedAlternativesFromBackendService() {
+        when(recommendationService.findAlternatives(17L, 2)).thenReturn(List.of());
+
+        AgentToolResult<List<ProductRecommendationResponse>> result = tools.findSkuAlternatives(17L, 2);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).contains("No in-stock alternative");
+        verify(recommendationService).findAlternatives(17L, 2);
     }
 }

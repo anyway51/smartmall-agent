@@ -43,7 +43,13 @@ class SpringAiAgentModelClientTest {
         ToolCallingChatOptions options = (ToolCallingChatOptions) capturedPrompt.get().getOptions();
         assertThat(options.getToolCallbacks())
                 .extracting(callback -> callback.getToolDefinition().name())
-                .containsExactlyInAnyOrder("search_products", "get_product_detail", "get_inventory");
+                .containsExactlyInAnyOrder(
+                        "search_products",
+                        "get_product_detail",
+                        "get_inventory",
+                        "recommend_products",
+                        "compare_skus",
+                        "find_sku_alternatives");
     }
 
     @Test

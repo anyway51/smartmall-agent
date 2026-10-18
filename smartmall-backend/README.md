@@ -1,6 +1,6 @@
 # smartmall-backend
 
-SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，当前开发版本为 `3.0.0-SNAPSHOT`，V3-1 已完成商品与库存只读 Tool Calling。
+SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，当前开发版本为 `3.0.0-SNAPSHOT`，V3-2 已完成智能选购、商品推荐、SKU 对比和替代品 Tool Calling。
 
 ## 当前技术栈
 
@@ -102,7 +102,7 @@ docker exec smartmall-rabbitmq rabbitmqctl delete_queue -p smartmall smartmall.o
 }
 ```
 
-V3-1 的响应 `mode` 为 `READ_ONLY_TOOLS`。模型可以按需调用 `search_products`、`get_product_detail` 和 `get_inventory`，读取 SmartMall 实时在售商品、活动 SKU、价格与库存。工具只调用现有 `ProductService` / `InventoryService`，模型不能直接访问数据库，也没有订单、支付或写操作权限。
+V3-2 的响应 `mode` 为 `SHOPPING_RECOMMENDATION`。模型可以调用 `search_products`、`get_product_detail`、`get_inventory`、`recommend_products`、`compare_skus` 和 `find_sku_alternatives`。推荐服务根据实时数据库中的在售状态、价格、库存、品类、使用场景和偏好进行确定性筛选与评分，大模型只负责理解需求和解释结果，不能凭空生成商品。Agent 仍没有订单、支付或写操作权限。
 
 创建订单必须携带 8～100 位的 `Idempotency-Key` 请求头。一次新的用户操作使用新 Key；网络重试必须复用原 Key。第一次成功创建返回 `201`，相同 Key 和相同请求内容的重试返回原订单与 `200`；同一个 Key 改变请求内容返回 `409 IDEMPOTENCY_KEY_REUSED`。
 
@@ -124,9 +124,9 @@ V2-5 的 Outbox 调度器默认每 500ms 扫描待发送事件。多实例通过
 .\mvnw.cmd test
 ```
 
-测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 70 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝、事件消费幂等、Outbox 事务原子性、补偿重试、租约恢复、Spring AI 调用、Agent 配置、认证、输入校验、异常隔离、工具注册和只读工具结果。
+测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 78 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、发布确认、手动 ACK、失败重发、最终拒绝、事件消费幂等、Outbox 事务原子性、补偿重试、租约恢复、Spring AI 调用、Agent 配置、认证、输入校验、异常隔离、推荐筛选与排序、SKU 对比、替代品、工具注册和只读工具结果。
 
-真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-4 会向真实 RabbitMQ 发送必然失败的测试事件，验证三次处理后进入 DLQ，并清理测试死信。V2-6 另有显式启用的故障组，会临时停止 Redis 和 RabbitMQ，再验证降级与自动恢复。
+真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-4 会向真实 RabbitMQ 发送必然失败的测试事件，验证三次处理后进入 DLQ，并清理测试死信。V2-6 另有显式启用的故障组，会临时停止 Redis 和 RabbitMQ，再验证降级与自动恢复。V3-2 的确定性推荐核心由 Java 集成测试覆盖，避免把依赖外部模型、余额和自然语言随机性的用例混入日常 Python 回归。
 
 ## 停止本地基础设施
 

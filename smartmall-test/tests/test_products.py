@@ -11,7 +11,7 @@ def test_list_only_on_sale_products(product_client: ProductClient):
     response = product_client.list_products()
 
     products = assert_success(response)
-    assert [product["id"] for product in products] == [1, 2]
+    assert [product["id"] for product in products] == [1, 2, *range(4, 21)]
     assert all(product["name"] for product in products)
 
 

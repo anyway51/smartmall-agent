@@ -25,7 +25,7 @@ class ProductControllerIntegrationTest {
         mockMvc.perform(get("/api/v1/products"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("SUCCESS"))
-                .andExpect(jsonPath("$.data", hasSize(2)))
+                .andExpect(jsonPath("$.data", hasSize(19)))
                 .andExpect(jsonPath("$.data[0].name").value("SmartMall Mechanical Keyboard"));
     }
 

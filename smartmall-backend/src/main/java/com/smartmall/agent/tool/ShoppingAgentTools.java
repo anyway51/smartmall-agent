@@ -5,11 +5,16 @@ import com.smartmall.inventory.dto.InventoryResponse;
 import com.smartmall.inventory.service.InventoryService;
 import com.smartmall.product.dto.ProductDetailResponse;
 import com.smartmall.product.dto.ProductSummaryResponse;
+import com.smartmall.product.recommendation.ProductRecommendationResponse;
+import com.smartmall.product.recommendation.ProductRecommendationService;
+import com.smartmall.product.recommendation.RecommendationCriteria;
+import com.smartmall.product.recommendation.SkuComparisonResponse;
 import com.smartmall.product.service.ProductService;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Component
@@ -17,10 +22,15 @@ public class ShoppingAgentTools {
 
     private final ProductService productService;
     private final InventoryService inventoryService;
+    private final ProductRecommendationService recommendationService;
 
-    public ShoppingAgentTools(ProductService productService, InventoryService inventoryService) {
+    public ShoppingAgentTools(
+            ProductService productService,
+            InventoryService inventoryService,
+            ProductRecommendationService recommendationService) {
         this.productService = productService;
         this.inventoryService = inventoryService;
+        this.recommendationService = recommendationService;
     }
 
     @Tool(
@@ -65,5 +75,75 @@ public class ShoppingAgentTools {
         } catch (BusinessException exception) {
             return AgentToolResult.failure(exception.getCode(), exception.getMessage());
         }
+    }
+
+    @Tool(
+            name = "recommend_products",
+            description = "Recommend live, in-stock SmartMall SKUs with deterministic backend ranking. "
+                    + "Use this after understanding at least one customer constraint. Supported category examples are "
+                    + "KEYBOARD, MOUSE, HEADPHONES, DESK_ACCESSORY, COMPUTER_ACCESSORY, WEBCAM, "
+                    + "MOBILE_ACCESSORY and MICROPHONE. Use case examples are office, gaming, study, commute, "
+                    + "travel and meeting. Preferences are comma-separated, for example quiet,wireless,ergonomic. "
+                    + "The tool never invents products and is read-only.")
+    public AgentToolResult<List<ProductRecommendationResponse>> recommendProducts(
+            @ToolParam(required = false, description = "Optional catalog category") String category,
+            @ToolParam(required = false, description = "Optional maximum budget in CNY") BigDecimal maxBudget,
+            @ToolParam(required = false, description = "Optional intended use case") String useCase,
+            @ToolParam(required = false, description = "Optional comma-separated customer preferences") String preferences,
+            @ToolParam(required = false, description = "Number of results from 1 to 5; defaults to 3") Integer limit) {
+        if (!hasText(category) && maxBudget == null && !hasText(useCase) && !hasText(preferences)) {
+            return AgentToolResult.failure(
+                    "RECOMMENDATION_CRITERIA_REQUIRED",
+                    "Ask the customer for at least one constraint such as category, budget, use case or preference.");
+        }
+        if (maxBudget != null && maxBudget.signum() <= 0) {
+            return AgentToolResult.failure("INVALID_BUDGET", "Maximum budget must be greater than zero.");
+        }
+
+        List<ProductRecommendationResponse> recommendations = recommendationService.recommend(
+                new RecommendationCriteria(category, maxBudget, useCase, preferences), limit);
+        String message = recommendations.isEmpty()
+                ? "No in-stock SmartMall SKU satisfies all supplied constraints. Explain this clearly and ask which constraint may be relaxed."
+                : "Ranked " + recommendations.size() + " live in-stock SmartMall SKU recommendation(s).";
+        return AgentToolResult.success(message, recommendations);
+    }
+
+    @Tool(
+            name = "compare_skus",
+            description = "Compare two to four live SmartMall SKU IDs using current price, inventory and structured "
+                    + "attributes. Only compare SKU IDs returned by SmartMall tools. This tool is read-only.")
+    public AgentToolResult<List<SkuComparisonResponse>> compareSkus(
+            @ToolParam(description = "Two to four SmartMall SKU IDs") List<Long> skuIds) {
+        if (skuIds == null || skuIds.stream().filter(id -> id != null && id > 0).distinct().count() < 2) {
+            return AgentToolResult.failure("COMPARISON_REQUIRES_TWO_SKUS", "Provide at least two distinct positive SKU IDs.");
+        }
+        try {
+            List<SkuComparisonResponse> comparisons = recommendationService.compareSkus(skuIds);
+            return AgentToolResult.success("Loaded live comparison data for " + comparisons.size() + " SKU(s).", comparisons);
+        } catch (BusinessException exception) {
+            return AgentToolResult.failure(exception.getCode(), exception.getMessage());
+        }
+    }
+
+    @Tool(
+            name = "find_sku_alternatives",
+            description = "Find ranked, in-stock alternatives for an unavailable or unsuitable SmartMall SKU. "
+                    + "Alternatives stay in the same category and near the original price. This tool is read-only.")
+    public AgentToolResult<List<ProductRecommendationResponse>> findSkuAlternatives(
+            @ToolParam(description = "The SmartMall SKU ID that needs an alternative") long skuId,
+            @ToolParam(required = false, description = "Number of alternatives from 1 to 5; defaults to 3") Integer limit) {
+        try {
+            List<ProductRecommendationResponse> alternatives = recommendationService.findAlternatives(skuId, limit);
+            String message = alternatives.isEmpty()
+                    ? "No in-stock alternative was found near the original SKU constraints."
+                    : "Found " + alternatives.size() + " in-stock alternative SKU(s).";
+            return AgentToolResult.success(message, alternatives);
+        } catch (BusinessException exception) {
+            return AgentToolResult.failure(exception.getCode(), exception.getMessage());
+        }
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }
