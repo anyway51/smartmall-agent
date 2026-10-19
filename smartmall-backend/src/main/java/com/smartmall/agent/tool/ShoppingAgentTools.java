@@ -1,6 +1,8 @@
 package com.smartmall.agent.tool;
 
 import com.smartmall.agent.dto.AgentOrderDraftResponse;
+import com.smartmall.agent.knowledge.KnowledgeSearchResponse;
+import com.smartmall.agent.knowledge.StoreKnowledgeService;
 import com.smartmall.agent.order.AgentOrderDraftService;
 import com.smartmall.agent.personalization.AgentCustomerInsightService;
 import com.smartmall.agent.personalization.OrderStatusExplanationResponse;
@@ -36,6 +38,7 @@ public class ShoppingAgentTools {
     private final AgentOrderDraftService orderDraftService;
     private final OrderService orderService;
     private final AgentCustomerInsightService customerInsightService;
+    private final StoreKnowledgeService knowledgeService;
 
     public ShoppingAgentTools(
             ProductService productService,
@@ -45,7 +48,8 @@ public class ShoppingAgentTools {
             AgentTurnContext turnContext,
             AgentOrderDraftService orderDraftService,
             OrderService orderService,
-            AgentCustomerInsightService customerInsightService) {
+            AgentCustomerInsightService customerInsightService,
+            StoreKnowledgeService knowledgeService) {
         this.productService = productService;
         this.inventoryService = inventoryService;
         this.recommendationService = recommendationService;
@@ -54,6 +58,7 @@ public class ShoppingAgentTools {
         this.orderDraftService = orderDraftService;
         this.orderService = orderService;
         this.customerInsightService = customerInsightService;
+        this.knowledgeService = knowledgeService;
     }
 
     @Tool(
@@ -285,6 +290,30 @@ public class ShoppingAgentTools {
         } catch (BusinessException exception) {
             return AgentToolResult.failure(exception.getCode(), exception.getMessage());
         }
+    }
+
+    @Tool(
+            name = "search_store_knowledge",
+            description = "Search grounded SmartMall policy documents for shipping, payment, order cancellation, "
+                    + "returns, refunds, account security, invoices or warranty questions. Use this tool for store "
+                    + "rules only. Do not use it for live products, prices, inventory, orders or payments. Cite only "
+                    + "the returned title, section and source. If grounded is false, say the policy is unavailable "
+                    + "instead of answering from model knowledge. This tool is read-only.")
+    public AgentToolResult<KnowledgeSearchResponse> searchStoreKnowledge(
+            @ToolParam(description = "The customer's complete question about a SmartMall policy") String question,
+            @ToolParam(required = false, description = "Number of evidence chunks from 1 to 5; defaults to 3")
+            Integer limit) {
+        if (!hasText(question)) {
+            return AgentToolResult.failure("KNOWLEDGE_QUERY_REQUIRED", "Provide a non-empty policy question.");
+        }
+        KnowledgeSearchResponse result = knowledgeService.search(question, limit);
+        turnContext.recordKnowledgeSources(result.matches().stream()
+                .map(match -> match.citation())
+                .toList());
+        String message = result.grounded()
+                ? "Found grounded SmartMall policy evidence. Answer only from these chunks and cite their sources."
+                : "No sufficiently relevant SmartMall policy evidence was found. Say that the policy is unavailable.";
+        return AgentToolResult.success(message, result);
     }
 
     private boolean hasText(String value) {

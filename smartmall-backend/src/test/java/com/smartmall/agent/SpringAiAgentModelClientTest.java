@@ -62,7 +62,8 @@ class SpringAiAgentModelClientTest {
                 "prepare_order_draft",
                 "recommend_for_me",
                 "explain_my_order_status",
-                "prepare_repurchase_draft");
+                        "prepare_repurchase_draft",
+                        "search_store_knowledge");
     }
 
     @Test

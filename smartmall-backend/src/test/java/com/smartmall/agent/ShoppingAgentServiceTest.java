@@ -10,6 +10,7 @@ import com.smartmall.agent.memory.ShoppingState;
 import com.smartmall.agent.memory.ShoppingStateExtractor;
 import com.smartmall.agent.model.AgentModelClient;
 import com.smartmall.agent.model.AgentModelUnavailableException;
+import com.smartmall.agent.knowledge.KnowledgeCitation;
 import com.smartmall.agent.service.ShoppingAgentService;
 import com.smartmall.agent.tool.AgentToolCallTracker;
 import com.smartmall.agent.tool.AgentTurnContext;
@@ -72,7 +73,7 @@ class ShoppingAgentServiceTest {
                 AgentConversationState.empty(invocation.getArgument(0), invocation.getArgument(1)));
         when(stateExtractor.merge(any(), anyString())).thenReturn(ShoppingState.empty());
         when(toolCallTracker.finishTurn()).thenReturn(List.of());
-        when(turnContext.finish()).thenReturn(java.util.Optional.empty());
+        when(turnContext.finishTurn()).thenReturn(new AgentTurnContext.TurnResult(null, List.of()));
     }
 
     @Test
@@ -86,7 +87,7 @@ class ShoppingAgentServiceTest {
 
         assertThat(response.answer()).isEqualTo("Here is a keyboard suggestion.");
         assertThat(response.model()).isEqualTo("test-model");
-        assertThat(response.mode()).isEqualTo("PERSONALIZED_ORDER_ASSISTANT");
+        assertThat(response.mode()).isEqualTo("KNOWLEDGE_GROUNDED_ASSISTANT");
         assertThat(response.conversationId()).isEqualTo("conversation-123");
         verify(memoryService).completeTurn(
                 any(AgentConversationState.class),
@@ -104,6 +105,22 @@ class ShoppingAgentServiceTest {
                 new AgentChatRequest("hello", null));
 
         assertThat(response.conversationId()).matches("[0-9a-f-]{36}");
+    }
+
+    @Test
+    void shouldReturnKnowledgeSourcesRecordedByToolCalls() {
+        KnowledgeCitation citation = new KnowledgeCitation(
+                "SmartMall 支付规则", "Agent 权限", "payment-policy.md", 0.91);
+        when(turnContext.finishTurn()).thenReturn(
+                new AgentTurnContext.TurnResult(null, List.of(citation)));
+        when(modelClient.chat(anyString(), eq(List.of()), eq("Agent可以帮我支付吗")))
+                .thenReturn("Agent不能代替用户支付。");
+
+        AgentChatResponse response = service.chat(
+                new AuthenticatedUser(1L, "testuser"),
+                new AgentChatRequest("Agent可以帮我支付吗", "conversation-123"));
+
+        assertThat(response.knowledgeSources()).containsExactly(citation);
     }
 
     @Test

@@ -87,7 +87,7 @@ public class ShoppingAgentService {
         try {
             String answer = modelClient.chat(systemPrompt, state.recentMessages(), message);
             List<Long> candidateSkuIds = toolCallTracker.finishTurn();
-            var orderDraft = turnContext.finish().orElse(null);
+            AgentTurnContext.TurnResult turnResult = turnContext.finishTurn();
             if (!candidateSkuIds.isEmpty()) {
                 shoppingState = shoppingState.withCandidateSkuIds(candidateSkuIds);
             }
@@ -95,19 +95,20 @@ public class ShoppingAgentService {
             return new AgentChatResponse(
                     answer,
                     properties.getModel(),
-                    "PERSONALIZED_ORDER_ASSISTANT",
+                    "KNOWLEDGE_GROUNDED_ASSISTANT",
                     conversationId,
-                    orderDraft);
+                    turnResult.orderDraft(),
+                    turnResult.knowledgeSources());
         } catch (AgentModelUnavailableException exception) {
             toolCallTracker.finishTurn();
-            turnContext.finish();
+            turnContext.finishTurn();
             throw new BusinessException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "AGENT_MODEL_UNAVAILABLE",
                     exception.getMessage());
         } catch (RuntimeException exception) {
             toolCallTracker.finishTurn();
-            turnContext.finish();
+            turnContext.finishTurn();
             log.warn("Agent model request failed for user {}", user.userId(), exception);
             throw new BusinessException(
                     HttpStatus.BAD_GATEWAY,

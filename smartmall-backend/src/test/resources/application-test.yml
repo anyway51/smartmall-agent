@@ -37,6 +37,8 @@ smartmall:
       enabled: false
     order-draft:
       enabled: false
+    knowledge:
+      enabled: false
   redis:
     redisson:
       enabled: false

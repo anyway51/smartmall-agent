@@ -6,6 +6,10 @@ import com.smartmall.agent.tool.ShoppingAgentTools;
 import com.smartmall.agent.tool.AgentTurnContext;
 import com.smartmall.agent.order.AgentOrderDraftService;
 import com.smartmall.agent.dto.AgentOrderDraftResponse;
+import com.smartmall.agent.knowledge.KnowledgeCitation;
+import com.smartmall.agent.knowledge.KnowledgeMatch;
+import com.smartmall.agent.knowledge.KnowledgeSearchResponse;
+import com.smartmall.agent.knowledge.StoreKnowledgeService;
 import com.smartmall.agent.personalization.AgentCustomerInsightService;
 import com.smartmall.agent.personalization.OrderStatusExplanationResponse;
 import com.smartmall.agent.personalization.PersonalizedRecommendationResult;
@@ -46,6 +50,7 @@ class ShoppingAgentToolsTest {
     private AgentOrderDraftService orderDraftService;
     private OrderService orderService;
     private AgentCustomerInsightService customerInsightService;
+    private StoreKnowledgeService knowledgeService;
     private ShoppingAgentTools tools;
 
     @BeforeEach
@@ -58,6 +63,7 @@ class ShoppingAgentToolsTest {
         orderDraftService = mock(AgentOrderDraftService.class);
         orderService = mock(OrderService.class);
         customerInsightService = mock(AgentCustomerInsightService.class);
+        knowledgeService = mock(StoreKnowledgeService.class);
         tools = new ShoppingAgentTools(
                 productService,
                 inventoryService,
@@ -66,7 +72,8 @@ class ShoppingAgentToolsTest {
                 turnContext,
                 orderDraftService,
                 orderService,
-                customerInsightService);
+                customerInsightService,
+                knowledgeService);
     }
 
     @Test
@@ -276,5 +283,36 @@ class ShoppingAgentToolsTest {
         assertThat(result.data()).isEqualTo(repurchase);
         verify(turnContext).recordDraft(draft);
         verify(toolCallTracker).recordSku(6L);
+    }
+
+    @Test
+    void shouldSearchGroundedStoreKnowledgeAndRecordSources() {
+        KnowledgeMatch match = new KnowledgeMatch(
+                "SmartMall 订单与取消规则",
+                "取消与超时关单",
+                "order-policy.md",
+                "当前演示版本尚未实现订单取消。",
+                0.87);
+        KnowledgeSearchResponse response = new KnowledgeSearchResponse(
+                "订单会自动取消吗", true, List.of(match));
+        when(knowledgeService.search("订单会自动取消吗", 2)).thenReturn(response);
+
+        AgentToolResult<KnowledgeSearchResponse> result = tools.searchStoreKnowledge("订单会自动取消吗", 2);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.data()).isEqualTo(response);
+        verify(turnContext).recordKnowledgeSources(List.of(new KnowledgeCitation(
+                "SmartMall 订单与取消规则",
+                "取消与超时关单",
+                "order-policy.md",
+                0.87)));
+    }
+
+    @Test
+    void shouldRejectBlankKnowledgeQuestion() {
+        AgentToolResult<KnowledgeSearchResponse> result = tools.searchStoreKnowledge(" ", null);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.code()).isEqualTo("KNOWLEDGE_QUERY_REQUIRED");
     }
 }

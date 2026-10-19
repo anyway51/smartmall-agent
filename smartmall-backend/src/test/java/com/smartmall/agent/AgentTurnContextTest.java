@@ -1,11 +1,13 @@
 package com.smartmall.agent;
 
 import com.smartmall.agent.dto.AgentOrderDraftResponse;
+import com.smartmall.agent.knowledge.KnowledgeCitation;
 import com.smartmall.agent.tool.AgentTurnContext;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,7 +25,12 @@ class AgentTurnContextTest {
 
         assertThat(context.requireIdentity().userId()).isEqualTo(2L);
         context.recordDraft(draft);
-        assertThat(context.finish()).contains(draft);
+        KnowledgeCitation citation = new KnowledgeCitation(
+                "Payment", "Agent", "payment-policy.md", 0.9);
+        context.recordKnowledgeSources(List.of(citation));
+        AgentTurnContext.TurnResult result = context.finishTurn();
+        assertThat(result.orderDraft()).isEqualTo(draft);
+        assertThat(result.knowledgeSources()).containsExactly(citation);
         assertThatThrownBy(context::requireIdentity).isInstanceOf(IllegalStateException.class);
     }
 }
