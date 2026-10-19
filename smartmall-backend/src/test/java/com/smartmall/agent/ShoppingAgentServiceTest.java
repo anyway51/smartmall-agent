@@ -86,7 +86,7 @@ class ShoppingAgentServiceTest {
 
         assertThat(response.answer()).isEqualTo("Here is a keyboard suggestion.");
         assertThat(response.model()).isEqualTo("test-model");
-        assertThat(response.mode()).isEqualTo("CONTROLLED_ORDERING");
+        assertThat(response.mode()).isEqualTo("PERSONALIZED_ORDER_ASSISTANT");
         assertThat(response.conversationId()).isEqualTo("conversation-123");
         verify(memoryService).completeTurn(
                 any(AgentConversationState.class),

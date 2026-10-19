@@ -2,6 +2,10 @@ package com.smartmall.agent.tool;
 
 import com.smartmall.agent.dto.AgentOrderDraftResponse;
 import com.smartmall.agent.order.AgentOrderDraftService;
+import com.smartmall.agent.personalization.AgentCustomerInsightService;
+import com.smartmall.agent.personalization.OrderStatusExplanationResponse;
+import com.smartmall.agent.personalization.PersonalizedRecommendationResult;
+import com.smartmall.agent.personalization.RepurchaseDraftResponse;
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.inventory.dto.InventoryResponse;
 import com.smartmall.inventory.service.InventoryService;
@@ -31,6 +35,7 @@ public class ShoppingAgentTools {
     private final AgentTurnContext turnContext;
     private final AgentOrderDraftService orderDraftService;
     private final OrderService orderService;
+    private final AgentCustomerInsightService customerInsightService;
 
     public ShoppingAgentTools(
             ProductService productService,
@@ -39,7 +44,8 @@ public class ShoppingAgentTools {
             AgentToolCallTracker toolCallTracker,
             AgentTurnContext turnContext,
             AgentOrderDraftService orderDraftService,
-            OrderService orderService) {
+            OrderService orderService,
+            AgentCustomerInsightService customerInsightService) {
         this.productService = productService;
         this.inventoryService = inventoryService;
         this.recommendationService = recommendationService;
@@ -47,6 +53,7 @@ public class ShoppingAgentTools {
         this.turnContext = turnContext;
         this.orderDraftService = orderDraftService;
         this.orderService = orderService;
+        this.customerInsightService = customerInsightService;
     }
 
     @Tool(
@@ -212,6 +219,69 @@ public class ShoppingAgentTools {
             return AgentToolResult.success(
                     "Order draft prepared. No order or payment has been created. Ask for explicit confirmation.",
                     draft);
+        } catch (BusinessException exception) {
+            return AgentToolResult.failure(exception.getCode(), exception.getMessage());
+        }
+    }
+
+    @Tool(
+            name = "recommend_for_me",
+            description = "Recommend live in-stock SmartMall products using only the authenticated user's paid order "
+                    + "history. Use this when the customer explicitly asks for personalized recommendations based on "
+                    + "past purchases. The user identity comes from the trusted backend context. This tool is read-only.")
+    public AgentToolResult<PersonalizedRecommendationResult> recommendForMe(
+            @ToolParam(required = false, description = "Number of recommendations from 1 to 5; defaults to 3")
+            Integer limit) {
+        AgentTurnContext.Identity identity = turnContext.requireIdentity();
+        PersonalizedRecommendationResult result = customerInsightService.recommendForUser(identity.userId(), limit);
+        toolCallTracker.recordSkus(result.recommendations().stream()
+                .map(ProductRecommendationResponse::skuId)
+                .toList());
+        String message = result.profile().paidOrderCount() == 0
+                ? "The authenticated user has no paid order history, so no personalized recommendation was generated."
+                : result.recommendations().isEmpty()
+                        ? "Paid order history was analyzed, but no live in-stock personalized recommendation was found."
+                        : "Generated live recommendations from the authenticated user's paid order history.";
+        return AgentToolResult.success(message, result);
+    }
+
+    @Tool(
+            name = "explain_my_order_status",
+            description = "Load and explain one order status only if the order belongs to the authenticated user. "
+                    + "Use this for questions about what PENDING_PAYMENT, PAID, or another current order status means. "
+                    + "The tool never invents shipment, refund, or fulfillment progress and is read-only.")
+    public AgentToolResult<OrderStatusExplanationResponse> explainMyOrderStatus(
+            @ToolParam(description = "The positive SmartMall order ID") long orderId) {
+        AgentTurnContext.Identity identity = turnContext.requireIdentity();
+        try {
+            return AgentToolResult.success(
+                    "Loaded and explained the authenticated user's current order status.",
+                    customerInsightService.explainOrderStatus(identity.userId(), orderId));
+        } catch (BusinessException exception) {
+            return AgentToolResult.failure(exception.getCode(), exception.getMessage());
+        }
+    }
+
+    @Tool(
+            name = "prepare_repurchase_draft",
+            description = "Prepare a new temporary order draft for one specific SKU from an order owned by the "
+                    + "authenticated user. Use this only after the user explicitly asks to buy that historical item "
+                    + "again and the order ID and SKU ID are unambiguous. Omit quantity to reuse the historical "
+                    + "quantity. Current SKU availability, price and inventory are revalidated. This does not create "
+                    + "an order, deduct inventory, or perform payment.")
+    public AgentToolResult<RepurchaseDraftResponse> prepareRepurchaseDraft(
+            @ToolParam(description = "The source order ID belonging to the authenticated user") long orderId,
+            @ToolParam(description = "The SKU ID that must exist in the source order") long skuId,
+            @ToolParam(required = false, description = "Optional new quantity from 1 to 99") Integer quantity) {
+        AgentTurnContext.Identity identity = turnContext.requireIdentity();
+        try {
+            RepurchaseDraftResponse result = customerInsightService.prepareRepurchase(
+                    identity.userId(), identity.conversationId(), orderId, skuId, quantity);
+            turnContext.recordDraft(result.orderDraft());
+            toolCallTracker.recordSku(skuId);
+            return AgentToolResult.success(
+                    "Repurchase draft prepared with current price and inventory. No order or payment was created.",
+                    result);
         } catch (BusinessException exception) {
             return AgentToolResult.failure(exception.getCode(), exception.getMessage());
         }

@@ -95,7 +95,7 @@ public class ShoppingAgentService {
             return new AgentChatResponse(
                     answer,
                     properties.getModel(),
-                    "CONTROLLED_ORDERING",
+                    "PERSONALIZED_ORDER_ASSISTANT",
                     conversationId,
                     orderDraft);
         } catch (AgentModelUnavailableException exception) {

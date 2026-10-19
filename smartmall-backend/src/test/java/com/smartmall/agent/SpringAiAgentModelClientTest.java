@@ -59,7 +59,10 @@ class SpringAiAgentModelClientTest {
                 "find_sku_alternatives",
                 "list_my_orders",
                 "get_my_order",
-                "prepare_order_draft");
+                "prepare_order_draft",
+                "recommend_for_me",
+                "explain_my_order_status",
+                "prepare_repurchase_draft");
     }
 
     @Test

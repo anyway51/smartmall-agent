@@ -6,6 +6,11 @@ import com.smartmall.agent.tool.ShoppingAgentTools;
 import com.smartmall.agent.tool.AgentTurnContext;
 import com.smartmall.agent.order.AgentOrderDraftService;
 import com.smartmall.agent.dto.AgentOrderDraftResponse;
+import com.smartmall.agent.personalization.AgentCustomerInsightService;
+import com.smartmall.agent.personalization.OrderStatusExplanationResponse;
+import com.smartmall.agent.personalization.PersonalizedRecommendationResult;
+import com.smartmall.agent.personalization.RepurchaseDraftResponse;
+import com.smartmall.agent.personalization.UserPreferenceProfile;
 import com.smartmall.common.exception.ResourceNotFoundException;
 import com.smartmall.inventory.dto.InventoryResponse;
 import com.smartmall.inventory.service.InventoryService;
@@ -40,6 +45,7 @@ class ShoppingAgentToolsTest {
     private AgentTurnContext turnContext;
     private AgentOrderDraftService orderDraftService;
     private OrderService orderService;
+    private AgentCustomerInsightService customerInsightService;
     private ShoppingAgentTools tools;
 
     @BeforeEach
@@ -51,6 +57,7 @@ class ShoppingAgentToolsTest {
         turnContext = mock(AgentTurnContext.class);
         orderDraftService = mock(AgentOrderDraftService.class);
         orderService = mock(OrderService.class);
+        customerInsightService = mock(AgentCustomerInsightService.class);
         tools = new ShoppingAgentTools(
                 productService,
                 inventoryService,
@@ -58,7 +65,8 @@ class ShoppingAgentToolsTest {
                 toolCallTracker,
                 turnContext,
                 orderDraftService,
-                orderService);
+                orderService,
+                customerInsightService);
     }
 
     @Test
@@ -208,6 +216,64 @@ class ShoppingAgentToolsTest {
 
         assertThat(result.success()).isTrue();
         assertThat(result.data()).isEqualTo(draft);
+        verify(turnContext).recordDraft(draft);
+        verify(toolCallTracker).recordSku(6L);
+    }
+
+    @Test
+    void shouldRecommendFromAuthenticatedUsersPaidHistory() {
+        when(turnContext.requireIdentity()).thenReturn(
+                new AgentTurnContext.Identity(2L, "conversation-123"));
+        ProductRecommendationResponse recommendation = new ProductRecommendationResponse(
+                5L, "Mini Keyboard", 8L, "KB-MINI", "White", new BigDecimal("269"),
+                35, "KEYBOARD", "SmartMall", "White", "BLUETOOTH", "SCISSOR", "LOW",
+                80, List.of("Based on history"));
+        PersonalizedRecommendationResult personalized = new PersonalizedRecommendationResult(
+                new UserPreferenceProfile(2, List.of("keyboard"), List.of("smartmall"),
+                        List.of("office"), List.of("quiet"), List.of(6L)),
+                List.of(recommendation));
+        when(customerInsightService.recommendForUser(2L, 3)).thenReturn(personalized);
+
+        AgentToolResult<PersonalizedRecommendationResult> result = tools.recommendForMe(3);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.data()).isEqualTo(personalized);
+        verify(toolCallTracker).recordSkus(List.of(8L));
+    }
+
+    @Test
+    void shouldExplainOnlyAuthenticatedUsersOrderStatus() {
+        when(turnContext.requireIdentity()).thenReturn(
+                new AgentTurnContext.Identity(2L, "conversation-123"));
+        com.smartmall.order.dto.OrderResponse order = new com.smartmall.order.dto.OrderResponse(
+                178L, "SM-178", "PENDING_PAYMENT", new BigDecimal("329"), LocalDateTime.now(), List.of());
+        OrderStatusExplanationResponse explanation = new OrderStatusExplanationResponse(
+                order, "Awaiting payment", "Complete payment separately");
+        when(customerInsightService.explainOrderStatus(2L, 178L)).thenReturn(explanation);
+
+        AgentToolResult<OrderStatusExplanationResponse> result = tools.explainMyOrderStatus(178L);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.data()).isEqualTo(explanation);
+        verify(customerInsightService).explainOrderStatus(2L, 178L);
+    }
+
+    @Test
+    void shouldPrepareRepurchaseAsANewControlledDraft() {
+        when(turnContext.requireIdentity()).thenReturn(
+                new AgentTurnContext.Identity(2L, "conversation-123"));
+        AgentOrderDraftResponse draft = new AgentOrderDraftResponse(
+                "b".repeat(32), "conversation-123", 4L, 6L,
+                "Keyboard", "Quiet", 1, new BigDecimal("329"), new BigDecimal("329"),
+                28, "WAITING_CONFIRMATION", 1, Instant.now().plusSeconds(600), null);
+        RepurchaseDraftResponse repurchase = new RepurchaseDraftResponse(178L, 6L, 1, 1, draft);
+        when(customerInsightService.prepareRepurchase(2L, "conversation-123", 178L, 6L, null))
+                .thenReturn(repurchase);
+
+        AgentToolResult<RepurchaseDraftResponse> result = tools.prepareRepurchaseDraft(178L, 6L, null);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.data()).isEqualTo(repurchase);
         verify(turnContext).recordDraft(draft);
         verify(toolCallTracker).recordSku(6L);
     }
