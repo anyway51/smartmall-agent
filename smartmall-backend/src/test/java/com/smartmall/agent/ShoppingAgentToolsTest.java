@@ -3,6 +3,9 @@ package com.smartmall.agent;
 import com.smartmall.agent.tool.AgentToolResult;
 import com.smartmall.agent.tool.AgentToolCallTracker;
 import com.smartmall.agent.tool.ShoppingAgentTools;
+import com.smartmall.agent.tool.AgentTurnContext;
+import com.smartmall.agent.order.AgentOrderDraftService;
+import com.smartmall.agent.dto.AgentOrderDraftResponse;
 import com.smartmall.common.exception.ResourceNotFoundException;
 import com.smartmall.inventory.dto.InventoryResponse;
 import com.smartmall.inventory.service.InventoryService;
@@ -14,11 +17,13 @@ import com.smartmall.product.recommendation.ProductRecommendationService;
 import com.smartmall.product.recommendation.RecommendationCriteria;
 import com.smartmall.product.recommendation.SkuComparisonResponse;
 import com.smartmall.product.service.ProductService;
+import com.smartmall.order.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +37,9 @@ class ShoppingAgentToolsTest {
     private InventoryService inventoryService;
     private ProductRecommendationService recommendationService;
     private AgentToolCallTracker toolCallTracker;
+    private AgentTurnContext turnContext;
+    private AgentOrderDraftService orderDraftService;
+    private OrderService orderService;
     private ShoppingAgentTools tools;
 
     @BeforeEach
@@ -40,7 +48,17 @@ class ShoppingAgentToolsTest {
         inventoryService = mock(InventoryService.class);
         recommendationService = mock(ProductRecommendationService.class);
         toolCallTracker = mock(AgentToolCallTracker.class);
-        tools = new ShoppingAgentTools(productService, inventoryService, recommendationService, toolCallTracker);
+        turnContext = mock(AgentTurnContext.class);
+        orderDraftService = mock(AgentOrderDraftService.class);
+        orderService = mock(OrderService.class);
+        tools = new ShoppingAgentTools(
+                productService,
+                inventoryService,
+                recommendationService,
+                toolCallTracker,
+                turnContext,
+                orderDraftService,
+                orderService);
     }
 
     @Test
@@ -162,5 +180,35 @@ class ShoppingAgentToolsTest {
         assertThat(result.success()).isTrue();
         assertThat(result.message()).contains("No in-stock alternative");
         verify(recommendationService).findAlternatives(17L, 2);
+    }
+
+    @Test
+    void shouldListOnlyOrdersForAuthenticatedTurnUser() {
+        when(turnContext.requireIdentity()).thenReturn(
+                new AgentTurnContext.Identity(2L, "conversation-123"));
+        when(orderService.list(2L)).thenReturn(List.of());
+
+        AgentToolResult<List<com.smartmall.order.dto.OrderResponse>> result = tools.listMyOrders();
+
+        assertThat(result.success()).isTrue();
+        verify(orderService).list(2L);
+    }
+
+    @Test
+    void shouldPrepareDraftWithoutExposingUserIdAsToolParameter() {
+        when(turnContext.requireIdentity()).thenReturn(
+                new AgentTurnContext.Identity(2L, "conversation-123"));
+        AgentOrderDraftResponse draft = new AgentOrderDraftResponse(
+                "a".repeat(32), "conversation-123", 4L, 6L,
+                "Keyboard", "Quiet", 1, new BigDecimal("329"), new BigDecimal("329"),
+                28, "WAITING_CONFIRMATION", 1, Instant.now().plusSeconds(600), null);
+        when(orderDraftService.prepare(2L, "conversation-123", 6L, 1)).thenReturn(draft);
+
+        AgentToolResult<AgentOrderDraftResponse> result = tools.prepareOrderDraft(6L, 1);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.data()).isEqualTo(draft);
+        verify(turnContext).recordDraft(draft);
+        verify(toolCallTracker).recordSku(6L);
     }
 }

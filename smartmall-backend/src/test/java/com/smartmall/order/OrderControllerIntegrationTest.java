@@ -183,6 +183,35 @@ class OrderControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
+    @Test
+    void shouldRejectChangedPriceBeforeCreatingOrderOrDeductingInventory() throws Exception {
+        String username = uniqueUsername("pricecheck");
+        String token = registerWithUsername(username);
+        Long userId = jdbcTemplate.queryForObject(
+                "SELECT id FROM app_user WHERE username = ?", Long.class, username);
+        Integer ordersBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM customer_order WHERE user_id = ?", Integer.class, userId);
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(Map.of(
+                                        "skuId", 1,
+                                        "quantity", 1,
+                                        "expectedUnitPrice", 1.00))))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ORDER_PRICE_CHANGED"));
+
+        Integer ordersAfter = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM customer_order WHERE user_id = ?", Integer.class, userId);
+        Integer remaining = jdbcTemplate.queryForObject(
+                "SELECT available_quantity FROM inventory WHERE sku_id = 1", Integer.class);
+        org.assertj.core.api.Assertions.assertThat(ordersAfter).isEqualTo(ordersBefore);
+        org.assertj.core.api.Assertions.assertThat(remaining).isEqualTo(20);
+    }
+
     private String registerAndGetToken(String prefix) throws Exception {
         return registerWithUsername(uniqueUsername(prefix));
     }

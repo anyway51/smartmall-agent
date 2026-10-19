@@ -12,6 +12,7 @@ import com.smartmall.agent.model.AgentModelClient;
 import com.smartmall.agent.model.AgentModelUnavailableException;
 import com.smartmall.agent.service.ShoppingAgentService;
 import com.smartmall.agent.tool.AgentToolCallTracker;
+import com.smartmall.agent.tool.AgentTurnContext;
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.security.AuthenticatedUser;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,7 @@ class ShoppingAgentServiceTest {
     private ShoppingStateExtractor stateExtractor;
     private AgentConversationExecutor conversationExecutor;
     private AgentToolCallTracker toolCallTracker;
+    private AgentTurnContext turnContext;
     private ShoppingAgentService service;
 
     @BeforeEach
@@ -52,13 +54,15 @@ class ShoppingAgentServiceTest {
         stateExtractor = mock(ShoppingStateExtractor.class);
         conversationExecutor = mock(AgentConversationExecutor.class);
         toolCallTracker = mock(AgentToolCallTracker.class);
+        turnContext = mock(AgentTurnContext.class);
         service = new ShoppingAgentService(
                 properties,
                 modelClient,
                 memoryService,
                 stateExtractor,
                 conversationExecutor,
-                toolCallTracker);
+                toolCallTracker,
+                turnContext);
 
         when(conversationExecutor.execute(anyLong(), anyString(), any())).thenAnswer(invocation -> {
             Supplier<?> action = invocation.getArgument(2);
@@ -68,6 +72,7 @@ class ShoppingAgentServiceTest {
                 AgentConversationState.empty(invocation.getArgument(0), invocation.getArgument(1)));
         when(stateExtractor.merge(any(), anyString())).thenReturn(ShoppingState.empty());
         when(toolCallTracker.finishTurn()).thenReturn(List.of());
+        when(turnContext.finish()).thenReturn(java.util.Optional.empty());
     }
 
     @Test
@@ -81,7 +86,7 @@ class ShoppingAgentServiceTest {
 
         assertThat(response.answer()).isEqualTo("Here is a keyboard suggestion.");
         assertThat(response.model()).isEqualTo("test-model");
-        assertThat(response.mode()).isEqualTo("MULTI_TURN_SHOPPING_GUIDE");
+        assertThat(response.mode()).isEqualTo("CONTROLLED_ORDERING");
         assertThat(response.conversationId()).isEqualTo("conversation-123");
         verify(memoryService).completeTurn(
                 any(AgentConversationState.class),

@@ -81,6 +81,13 @@ public class OrderTransactionService {
         PurchasableSku sku = productMapper.findPurchasableSkuById(request.skuId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "SKU_NOT_FOUND", "Purchasable SKU was not found"));
+        if (request.expectedUnitPrice() != null
+                && request.expectedUnitPrice().compareTo(sku.getPrice()) != 0) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "ORDER_PRICE_CHANGED",
+                    "The current price for SKU " + request.skuId() + " differs from the confirmed draft price");
+        }
         inventoryService.requireInventory(request.skuId());
         return new PreparedItem(
                 sku,

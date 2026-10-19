@@ -75,6 +75,11 @@ public class OrderService {
         return toResponse(order);
     }
 
+    public Optional<OrderResponse> findByIdempotencyKey(long userId, String idempotencyKey) {
+        return orderMapper.findByUserIdAndIdempotencyKey(userId, idempotencyKey)
+                .map(this::toResponse);
+    }
+
     private OrderCreationResult createReserved(
             long userId,
             String idempotencyKey,

@@ -1,6 +1,6 @@
 # smartmall-backend
 
-SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，当前开发版本为 `3.0.0-SNAPSHOT`，V3-3 已完成多轮导购、Redis 短期记忆、结构化购物状态和会话隔离。
+SmartMall-QA 的 Java/Spring Boot 后端。当前稳定版本为 `v2.0.0`，当前开发版本为 `3.0.0-SNAPSHOT`，V3-4 已完成多轮导购、本人订单工具和需要用户明确确认的受控下单。
 
 ## 当前技术栈
 
@@ -79,6 +79,8 @@ docker exec smartmall-rabbitmq rabbitmqctl delete_queue -p smartmall smartmall.o
 - Actuator：`http://localhost:8080/actuator/health`
 - RabbitMQ 管理页：`http://localhost:15672`
 - V3 Agent：`POST http://localhost:8080/api/v1/agent/chat`
+- Agent 草稿查询：`GET http://localhost:8080/api/v1/agent/order-drafts/{draftId}?conversationId=...`
+- Agent 草稿确认：`POST http://localhost:8080/api/v1/agent/order-drafts/{draftId}/confirm`
 
 ## 主要交易接口
 
@@ -111,9 +113,11 @@ docker exec smartmall-rabbitmq rabbitmqctl delete_queue -p smartmall smartmall.o
 }
 ```
 
-V3-3 的响应 `mode` 为 `MULTI_TURN_SHOPPING_GUIDE`。Redis 使用 `smartmall:agent:conversation:{userId}:{conversationId}` 保存最多 8 条近期角色化消息、结构化购物条件和真实工具返回的候选 SKU，默认 30 分钟过期。价格和库存不会作为可信记忆复用，每轮仍通过业务工具查询实时数据。相同 `conversationId` 在不同 JWT 用户下对应不同 Redis Key；同一会话的并发请求由 Redisson 锁保护。Redis 不可用时接口降级为单轮对话。
+V3-4 的响应 `mode` 为 `CONTROLLED_ORDERING`。Redis 使用 `smartmall:agent:conversation:{userId}:{conversationId}` 保存最多 8 条近期角色化消息、结构化购物条件和真实工具返回的候选 SKU，默认 30 分钟过期。价格和库存不会作为可信记忆复用，每轮仍通过业务工具查询实时数据。相同 `conversationId` 在不同 JWT 用户下对应不同 Redis Key；同一会话的并发请求由 Redisson 锁保护。Redis 不可用时接口降级为单轮对话。
 
-模型可以调用 `search_products`、`get_product_detail`、`get_inventory`、`recommend_products`、`compare_skus` 和 `find_sku_alternatives`。推荐服务根据实时数据库中的在售状态、价格、库存、品类、使用场景和偏好进行确定性筛选与评分，大模型只负责理解需求和解释结果，不能凭空生成商品。Agent 仍没有订单、支付或写操作权限。
+模型可以调用六个商品只读工具、`list_my_orders`、`get_my_order` 和 `prepare_order_draft`。订单工具的用户身份来自 JWT，模型不能指定 `userId`。`prepare_order_draft` 只把实时商品、SKU、价格、库存和数量快照写入 Redis，不会创建订单或扣减库存；响应中的 `orderDraft` 会返回 `draftId` 和 `WAITING_CONFIRMATION` 状态。
+
+客户端必须使用响应里的 `draftId` 与同一个 `conversationId` 调用草稿确认接口。Java 会校验草稿所有者、会话、状态和过期时间，并重新查询实时价格与库存。价格变化时返回 `RECONFIRMATION_REQUIRED` 和更新后的草稿，不创建订单；再次确认新价格后才复用 V2 `OrderService` 创建 `PENDING_PAYMENT` 订单。草稿使用固定且带版本的 `Idempotency-Key`，执行成功后记录 `EXECUTED` 与 `orderId`，重复确认只返回同一订单。支付不会被 Agent 自动调用，仍需用户主动使用支付接口。
 
 创建订单必须携带 8～100 位的 `Idempotency-Key` 请求头。一次新的用户操作使用新 Key；网络重试必须复用原 Key。第一次成功创建返回 `201`，相同 Key 和相同请求内容的重试返回原订单与 `200`；同一个 Key 改变请求内容返回 `409 IDEMPOTENCY_KEY_REUSED`。
 
@@ -135,7 +139,7 @@ V2-5 的 Outbox 调度器默认每 500ms 扫描待发送事件。多实例通过
 .\mvnw.cmd test
 ```
 
-测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 91 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、消息可靠性、Outbox、Spring AI 调用、Agent 配置、推荐筛选与排序、SKU 对比、替代品、短期记忆、状态提取、用户会话隔离和 Agent 会话并发保护。
+测试使用 H2 内存数据库的 MySQL 兼容模式。Flyway 会自动执行与本地 MySQL 相同的迁移脚本，因此测试不会修改 Docker MySQL 或本机已有数据库。当前共有 101 个测试，包含 JUnit 单元测试、Mockito 服务层测试和 Spring Boot 集成测试，覆盖商品缓存、Redisson 锁、幂等状态、请求摘要、注册登录、鉴权、订单权限、库存扣减、事务回滚、消息可靠性、Outbox、Spring AI 调用、推荐与多轮记忆、Agent 草稿持久化与所有者隔离、确认状态机、重复确认和订单事务中的价格并发保护。
 
 真实 HTTP 接口、Docker MySQL、Redis 和 RabbitMQ 的端到端验证位于同级的 `smartmall-test` 工程。V2-4 会向真实 RabbitMQ 发送必然失败的测试事件，验证三次处理后进入 DLQ，并清理测试死信。V2-6 另有显式启用的故障组，会临时停止 Redis 和 RabbitMQ，再验证降级与自动恢复。V3 的确定性推荐与会话记忆核心由 Java 测试覆盖，避免把依赖外部模型、余额和自然语言随机性的用例混入日常 Python 回归。
 

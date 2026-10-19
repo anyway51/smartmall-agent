@@ -56,7 +56,10 @@ class SpringAiAgentModelClientTest {
                         "get_inventory",
                         "recommend_products",
                         "compare_skus",
-                        "find_sku_alternatives");
+                "find_sku_alternatives",
+                "list_my_orders",
+                "get_my_order",
+                "prepare_order_draft");
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.smartmall.agent.memory.ShoppingStateExtractor;
 import com.smartmall.agent.model.AgentModelClient;
 import com.smartmall.agent.model.AgentModelUnavailableException;
 import com.smartmall.agent.tool.AgentToolCallTracker;
+import com.smartmall.agent.tool.AgentTurnContext;
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.security.AuthenticatedUser;
 import org.slf4j.Logger;
@@ -32,6 +33,7 @@ public class ShoppingAgentService {
     private final ShoppingStateExtractor stateExtractor;
     private final AgentConversationExecutor conversationExecutor;
     private final AgentToolCallTracker toolCallTracker;
+    private final AgentTurnContext turnContext;
 
     public ShoppingAgentService(
             AgentProperties properties,
@@ -39,13 +41,15 @@ public class ShoppingAgentService {
             AgentConversationMemoryService memoryService,
             ShoppingStateExtractor stateExtractor,
             AgentConversationExecutor conversationExecutor,
-            AgentToolCallTracker toolCallTracker) {
+            AgentToolCallTracker toolCallTracker,
+            AgentTurnContext turnContext) {
         this.properties = properties;
         this.modelClient = modelClient;
         this.memoryService = memoryService;
         this.stateExtractor = stateExtractor;
         this.conversationExecutor = conversationExecutor;
         this.toolCallTracker = toolCallTracker;
+        this.turnContext = turnContext;
     }
 
     public AgentChatResponse chat(AuthenticatedUser user, AgentChatRequest request) {
@@ -79,9 +83,11 @@ public class ShoppingAgentService {
                 + System.lineSeparator()
                 + memoryContext(shoppingState);
         toolCallTracker.beginTurn();
+        turnContext.begin(user.userId(), conversationId);
         try {
             String answer = modelClient.chat(systemPrompt, state.recentMessages(), message);
             List<Long> candidateSkuIds = toolCallTracker.finishTurn();
+            var orderDraft = turnContext.finish().orElse(null);
             if (!candidateSkuIds.isEmpty()) {
                 shoppingState = shoppingState.withCandidateSkuIds(candidateSkuIds);
             }
@@ -89,16 +95,19 @@ public class ShoppingAgentService {
             return new AgentChatResponse(
                     answer,
                     properties.getModel(),
-                    "MULTI_TURN_SHOPPING_GUIDE",
-                    conversationId);
+                    "CONTROLLED_ORDERING",
+                    conversationId,
+                    orderDraft);
         } catch (AgentModelUnavailableException exception) {
             toolCallTracker.finishTurn();
+            turnContext.finish();
             throw new BusinessException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "AGENT_MODEL_UNAVAILABLE",
                     exception.getMessage());
         } catch (RuntimeException exception) {
             toolCallTracker.finishTurn();
+            turnContext.finish();
             log.warn("Agent model request failed for user {}", user.userId(), exception);
             throw new BusinessException(
                     HttpStatus.BAD_GATEWAY,

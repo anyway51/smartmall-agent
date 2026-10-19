@@ -1,5 +1,7 @@
 package com.smartmall.agent.tool;
 
+import com.smartmall.agent.dto.AgentOrderDraftResponse;
+import com.smartmall.agent.order.AgentOrderDraftService;
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.inventory.dto.InventoryResponse;
 import com.smartmall.inventory.service.InventoryService;
@@ -10,6 +12,8 @@ import com.smartmall.product.recommendation.ProductRecommendationService;
 import com.smartmall.product.recommendation.RecommendationCriteria;
 import com.smartmall.product.recommendation.SkuComparisonResponse;
 import com.smartmall.product.service.ProductService;
+import com.smartmall.order.dto.OrderResponse;
+import com.smartmall.order.service.OrderService;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
@@ -24,16 +28,25 @@ public class ShoppingAgentTools {
     private final InventoryService inventoryService;
     private final ProductRecommendationService recommendationService;
     private final AgentToolCallTracker toolCallTracker;
+    private final AgentTurnContext turnContext;
+    private final AgentOrderDraftService orderDraftService;
+    private final OrderService orderService;
 
     public ShoppingAgentTools(
             ProductService productService,
             InventoryService inventoryService,
             ProductRecommendationService recommendationService,
-            AgentToolCallTracker toolCallTracker) {
+            AgentToolCallTracker toolCallTracker,
+            AgentTurnContext turnContext,
+            AgentOrderDraftService orderDraftService,
+            OrderService orderService) {
         this.productService = productService;
         this.inventoryService = inventoryService;
         this.recommendationService = recommendationService;
         this.toolCallTracker = toolCallTracker;
+        this.turnContext = turnContext;
+        this.orderDraftService = orderDraftService;
+        this.orderService = orderService;
     }
 
     @Tool(
@@ -148,6 +161,57 @@ public class ShoppingAgentTools {
                     ? "No in-stock alternative was found near the original SKU constraints."
                     : "Found " + alternatives.size() + " in-stock alternative SKU(s).";
             return AgentToolResult.success(message, alternatives);
+        } catch (BusinessException exception) {
+            return AgentToolResult.failure(exception.getCode(), exception.getMessage());
+        }
+    }
+
+    @Tool(
+            name = "list_my_orders",
+            description = "List orders belonging to the currently authenticated user. The user identity comes from "
+                    + "the trusted backend context and is never a model parameter. This tool is read-only.")
+    public AgentToolResult<List<OrderResponse>> listMyOrders() {
+        AgentTurnContext.Identity identity = turnContext.requireIdentity();
+        List<OrderResponse> orders = orderService.list(identity.userId());
+        return AgentToolResult.success(
+                orders.isEmpty() ? "The authenticated user has no orders." : "Loaded the authenticated user's orders.",
+                orders);
+    }
+
+    @Tool(
+            name = "get_my_order",
+            description = "Get one order only if it belongs to the currently authenticated user. The user identity "
+                    + "comes from the trusted backend context and is never a model parameter. This tool is read-only.")
+    public AgentToolResult<OrderResponse> getMyOrder(
+            @ToolParam(description = "The positive SmartMall order ID") long orderId) {
+        AgentTurnContext.Identity identity = turnContext.requireIdentity();
+        try {
+            return AgentToolResult.success(
+                    "Loaded the authenticated user's order.",
+                    orderService.getById(identity.userId(), orderId));
+        } catch (BusinessException exception) {
+            return AgentToolResult.failure(exception.getCode(), exception.getMessage());
+        }
+    }
+
+    @Tool(
+            name = "prepare_order_draft",
+            description = "Prepare a temporary SmartMall order draft only after the user explicitly asks to buy a "
+                    + "specific SKU and the SKU and quantity are unambiguous. This does not create an order, deduct "
+                    + "inventory or perform payment. Return the draft and ask the user to confirm it through the "
+                    + "trusted confirmation action. Never claim that an order was created by this tool.")
+    public AgentToolResult<AgentOrderDraftResponse> prepareOrderDraft(
+            @ToolParam(description = "A positive SKU ID previously returned by a SmartMall tool") long skuId,
+            @ToolParam(description = "Requested quantity from 1 to 99") int quantity) {
+        AgentTurnContext.Identity identity = turnContext.requireIdentity();
+        try {
+            AgentOrderDraftResponse draft = orderDraftService.prepare(
+                    identity.userId(), identity.conversationId(), skuId, quantity);
+            turnContext.recordDraft(draft);
+            toolCallTracker.recordSku(skuId);
+            return AgentToolResult.success(
+                    "Order draft prepared. No order or payment has been created. Ask for explicit confirmation.",
+                    draft);
         } catch (BusinessException exception) {
             return AgentToolResult.failure(exception.getCode(), exception.getMessage());
         }
