@@ -33,6 +33,8 @@ management:
 smartmall:
   agent:
     enabled: false
+    runtime:
+      rate-limit-enabled: false
     memory:
       enabled: false
     order-draft:

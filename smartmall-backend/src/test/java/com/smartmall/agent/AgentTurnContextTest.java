@@ -1,5 +1,6 @@
 package com.smartmall.agent;
 
+import com.smartmall.agent.config.AgentRuntimeProperties;
 import com.smartmall.agent.dto.AgentOrderDraftResponse;
 import com.smartmall.agent.knowledge.KnowledgeCitation;
 import com.smartmall.agent.tool.AgentTurnContext;
@@ -16,8 +17,10 @@ class AgentTurnContextTest {
 
     @Test
     void shouldKeepTrustedIdentityAndPreparedDraftOnlyForCurrentTurn() {
-        AgentTurnContext context = new AgentTurnContext();
+        AgentRuntimeProperties properties = new AgentRuntimeProperties();
+        AgentTurnContext context = new AgentTurnContext(properties);
         context.begin(2L, "conversation-123");
+        context.beforeToolCall("get_product_detail");
         AgentOrderDraftResponse draft = new AgentOrderDraftResponse(
                 "a".repeat(32), "conversation-123", 4L, 6L,
                 "Keyboard", "Quiet", 1, new BigDecimal("329"), new BigDecimal("329"),
@@ -31,6 +34,21 @@ class AgentTurnContextTest {
         AgentTurnContext.TurnResult result = context.finishTurn();
         assertThat(result.orderDraft()).isEqualTo(draft);
         assertThat(result.knowledgeSources()).containsExactly(citation);
+        assertThat(result.toolNames()).containsExactly("get_product_detail");
         assertThatThrownBy(context::requireIdentity).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldStopRunawayToolLoops() {
+        AgentRuntimeProperties properties = new AgentRuntimeProperties();
+        properties.setMaxToolCalls(2);
+        AgentTurnContext context = new AgentTurnContext(properties);
+        context.begin(2L, "conversation-123");
+
+        context.beforeToolCall("search_products");
+        context.beforeToolCall("get_product_detail");
+
+        assertThatThrownBy(() -> context.beforeToolCall("get_inventory"))
+                .isInstanceOf(com.smartmall.agent.tool.AgentToolCallLimitExceededException.class);
     }
 }

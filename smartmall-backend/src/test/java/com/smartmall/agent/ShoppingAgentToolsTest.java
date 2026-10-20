@@ -187,6 +187,14 @@ class ShoppingAgentToolsTest {
     }
 
     @Test
+    void shouldRejectMoreThanFourComparisonSkusBeforeCallingBusinessService() {
+        AgentToolResult<List<SkuComparisonResponse>> result = tools.compareSkus(List.of(1L, 2L, 3L, 4L, 5L));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.code()).isEqualTo("COMPARISON_REQUIRES_TWO_SKUS");
+    }
+
+    @Test
     void shouldReturnRankedAlternativesFromBackendService() {
         when(recommendationService.findAlternatives(17L, 2)).thenReturn(List.of());
 
@@ -225,6 +233,14 @@ class ShoppingAgentToolsTest {
         assertThat(result.data()).isEqualTo(draft);
         verify(turnContext).recordDraft(draft);
         verify(toolCallTracker).recordSku(6L);
+    }
+
+    @Test
+    void shouldRejectInvalidDraftQuantityBeforeUsingTrustedIdentity() {
+        AgentToolResult<AgentOrderDraftResponse> result = tools.prepareOrderDraft(6L, 100);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.code()).isEqualTo("INVALID_DRAFT_REQUEST");
     }
 
     @Test

@@ -9,8 +9,13 @@ import com.smartmall.agent.memory.AgentConversationState;
 import com.smartmall.agent.memory.ShoppingState;
 import com.smartmall.agent.memory.ShoppingStateExtractor;
 import com.smartmall.agent.model.AgentModelClient;
+import com.smartmall.agent.model.AgentModelExecutor;
+import com.smartmall.agent.model.AgentModelTimeoutException;
 import com.smartmall.agent.model.AgentModelUnavailableException;
 import com.smartmall.agent.knowledge.KnowledgeCitation;
+import com.smartmall.agent.observability.AgentMetrics;
+import com.smartmall.agent.safety.AgentRateLimitService;
+import com.smartmall.agent.safety.AgentRequestGuard;
 import com.smartmall.agent.service.ShoppingAgentService;
 import com.smartmall.agent.tool.AgentToolCallTracker;
 import com.smartmall.agent.tool.AgentTurnContext;
@@ -42,6 +47,10 @@ class ShoppingAgentServiceTest {
     private AgentConversationExecutor conversationExecutor;
     private AgentToolCallTracker toolCallTracker;
     private AgentTurnContext turnContext;
+    private AgentRequestGuard requestGuard;
+    private AgentRateLimitService rateLimitService;
+    private AgentModelExecutor modelExecutor;
+    private AgentMetrics metrics;
     private ShoppingAgentService service;
 
     @BeforeEach
@@ -56,6 +65,10 @@ class ShoppingAgentServiceTest {
         conversationExecutor = mock(AgentConversationExecutor.class);
         toolCallTracker = mock(AgentToolCallTracker.class);
         turnContext = mock(AgentTurnContext.class);
+        requestGuard = mock(AgentRequestGuard.class);
+        rateLimitService = mock(AgentRateLimitService.class);
+        modelExecutor = mock(AgentModelExecutor.class);
+        metrics = mock(AgentMetrics.class);
         service = new ShoppingAgentService(
                 properties,
                 modelClient,
@@ -63,11 +76,19 @@ class ShoppingAgentServiceTest {
                 stateExtractor,
                 conversationExecutor,
                 toolCallTracker,
-                turnContext);
+                turnContext,
+                requestGuard,
+                rateLimitService,
+                modelExecutor,
+                metrics);
 
         when(conversationExecutor.execute(anyLong(), anyString(), any())).thenAnswer(invocation -> {
             Supplier<?> action = invocation.getArgument(2);
             return action.get();
+        });
+        when(modelExecutor.execute(any())).thenAnswer(invocation -> {
+            java.util.concurrent.Callable<?> action = invocation.getArgument(0);
+            return action.call();
         });
         when(memoryService.load(anyLong(), anyString())).thenAnswer(invocation ->
                 AgentConversationState.empty(invocation.getArgument(0), invocation.getArgument(1)));
@@ -87,7 +108,7 @@ class ShoppingAgentServiceTest {
 
         assertThat(response.answer()).isEqualTo("Here is a keyboard suggestion.");
         assertThat(response.model()).isEqualTo("test-model");
-        assertThat(response.mode()).isEqualTo("KNOWLEDGE_GROUNDED_ASSISTANT");
+        assertThat(response.mode()).isEqualTo("SAFE_GROUNDED_ASSISTANT");
         assertThat(response.conversationId()).isEqualTo("conversation-123");
         verify(memoryService).completeTurn(
                 any(AgentConversationState.class),
@@ -159,6 +180,20 @@ class ShoppingAgentServiceTest {
                     assertThat(exception.getStatus().value()).isEqualTo(502);
                     assertThat(exception.getCode()).isEqualTo("AGENT_MODEL_ERROR");
                     assertThat(exception.getMessage()).doesNotContain("secret");
+                });
+    }
+
+    @Test
+    void shouldMapBoundedModelTimeoutToGatewayTimeout() {
+        org.mockito.Mockito.reset(modelExecutor);
+        when(modelExecutor.execute(any()))
+                .thenThrow(new AgentModelTimeoutException("model timed out"));
+
+        assertThatThrownBy(() -> service.chat(
+                new AuthenticatedUser(1L, "testuser"), new AgentChatRequest("hello", null)))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getStatus().value()).isEqualTo(504);
+                    assertThat(exception.getCode()).isEqualTo("AGENT_MODEL_TIMEOUT");
                 });
     }
 }

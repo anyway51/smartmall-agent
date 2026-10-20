@@ -13,7 +13,7 @@
 
     <groupId>com.smartmall</groupId>
     <artifactId>smartmall-backend</artifactId>
-    <version>3.0.0-SNAPSHOT</version>
+    <version>3.0.0</version>
     <name>smartmall-backend</name>
     <description>SmartMall-QA backend application</description>
 
