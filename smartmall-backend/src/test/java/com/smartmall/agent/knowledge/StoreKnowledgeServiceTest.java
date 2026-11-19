@@ -18,7 +18,10 @@ class StoreKnowledgeServiceTest {
         properties.setLocationPattern("classpath*:knowledge/*.md");
         properties.setMinScore(0.18);
         LocalKnowledgeEmbeddingService embeddings = new LocalKnowledgeEmbeddingService(properties);
-        service = new StoreKnowledgeService(properties, embeddings, new DefaultResourceLoader());
+        LocalKnowledgeIndex index = new LocalKnowledgeIndex(embeddings);
+        KnowledgeDocumentLoader loader = new KnowledgeDocumentLoader(new DefaultResourceLoader());
+        KnowledgeChunker chunker = new KnowledgeChunker(properties, new ApproximateKnowledgeTokenCounter());
+        service = new StoreKnowledgeService(properties, loader, chunker, index);
         service.initialize();
     }
 
@@ -26,7 +29,7 @@ class StoreKnowledgeServiceTest {
     void shouldIndexMarkdownSectionsAndReturnGroundedCancellationEvidence() {
         KnowledgeSearchResponse result = service.search("未支付订单会自动取消并释放库存吗", 3);
 
-        assertThat(service.indexedChunkCount()).isGreaterThanOrEqualTo(15);
+        assertThat(service.indexedChunkCount()).isGreaterThanOrEqualTo(30);
         assertThat(result.grounded()).isTrue();
         assertThat(result.matches()).isNotEmpty();
         assertThat(result.matches().get(0).source()).isEqualTo("order-policy.md");
@@ -51,5 +54,14 @@ class StoreKnowledgeServiceTest {
 
         assertThat(result.grounded()).isFalse();
         assertThat(result.matches()).isEmpty();
+    }
+
+    @Test
+    void shouldReturnGroundedKeyboardSelectionGuidance() {
+        KnowledgeSearchResponse result = service.search("办公静音键盘应该怎么选布局和连接方式", 3);
+
+        assertThat(result.grounded()).isTrue();
+        assertThat(result.matches())
+                .anySatisfy(match -> assertThat(match.source()).isEqualTo("keyboard-buying-guide.md"));
     }
 }

@@ -3,6 +3,7 @@ package com.smartmall.agent;
 import com.smartmall.agent.config.AgentProperties;
 import com.smartmall.agent.dto.AgentChatRequest;
 import com.smartmall.agent.dto.AgentChatResponse;
+import com.smartmall.agent.dto.AgentBehaviorEvaluationResponse;
 import com.smartmall.agent.memory.AgentConversationExecutor;
 import com.smartmall.agent.memory.AgentConversationMemoryService;
 import com.smartmall.agent.memory.AgentConversationState;
@@ -19,12 +20,14 @@ import com.smartmall.agent.safety.AgentRequestGuard;
 import com.smartmall.agent.service.ShoppingAgentService;
 import com.smartmall.agent.tool.AgentToolCallTracker;
 import com.smartmall.agent.tool.AgentTurnContext;
+import com.smartmall.agent.tool.AgentToolCallTrace;
 import com.smartmall.common.exception.BusinessException;
 import com.smartmall.security.AuthenticatedUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -142,6 +145,23 @@ class ShoppingAgentServiceTest {
                 new AgentChatRequest("Agent可以帮我支付吗", "conversation-123"));
 
         assertThat(response.knowledgeSources()).containsExactly(citation);
+    }
+
+    @Test
+    void shouldExposeToolArgumentsOnlyThroughEvaluationResponse() {
+        AgentToolCallTrace trace = new AgentToolCallTrace(
+                "get_product_detail", Map.of("productId", 7L));
+        when(turnContext.finishTurn()).thenReturn(
+                new AgentTurnContext.TurnResult(null, List.of(), List.of(trace)));
+        when(modelClient.chat(anyString(), eq(List.of()), eq("查看商品7")))
+                .thenReturn("商品详情");
+
+        AgentBehaviorEvaluationResponse response = service.evaluate(
+                new AuthenticatedUser(1L, "testuser"),
+                new AgentChatRequest("查看商品7", "evaluation-123"));
+
+        assertThat(response.toolCalls()).containsExactly(trace);
+        assertThat(response.toolCalls().get(0).arguments()).containsEntry("productId", 7L);
     }
 
     @Test

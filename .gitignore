@@ -29,6 +29,13 @@ htmlcov/
 allure-results/
 allure-report/
 jmeter-results/
+smartmall-test/reports/agent-evaluation/*.json
+smartmall-test/reports/agent-evaluation/*.md
+
+# Local work products
+.tmp/
+outputs/
+*.docx
 
 # Runtime files
 logs/

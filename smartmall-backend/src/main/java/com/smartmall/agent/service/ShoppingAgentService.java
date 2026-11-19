@@ -1,6 +1,7 @@
 package com.smartmall.agent.service;
 
 import com.smartmall.agent.config.AgentProperties;
+import com.smartmall.agent.dto.AgentBehaviorEvaluationResponse;
 import com.smartmall.agent.dto.AgentChatRequest;
 import com.smartmall.agent.dto.AgentChatResponse;
 import com.smartmall.agent.memory.AgentConversationExecutor;
@@ -73,6 +74,23 @@ public class ShoppingAgentService {
     }
 
     public AgentChatResponse chat(AuthenticatedUser user, AgentChatRequest request) {
+        return executeChat(user, request).response();
+    }
+
+    public AgentBehaviorEvaluationResponse evaluate(AuthenticatedUser user, AgentChatRequest request) {
+        ChatExecution execution = executeChat(user, request);
+        AgentChatResponse response = execution.response();
+        return new AgentBehaviorEvaluationResponse(
+                response.answer(),
+                response.model(),
+                response.mode(),
+                response.conversationId(),
+                response.orderDraft(),
+                response.knowledgeSources(),
+                execution.turnResult().toolCalls());
+    }
+
+    private ChatExecution executeChat(AuthenticatedUser user, AgentChatRequest request) {
         long startedAt = System.nanoTime();
         String outcome = "SUCCESS";
         if (!properties.isEnabled()) {
@@ -102,7 +120,7 @@ public class ShoppingAgentService {
         }
     }
 
-    private AgentChatResponse chatInConversation(
+    private ChatExecution chatInConversation(
             AuthenticatedUser user,
             String conversationId,
             String message) {
@@ -130,13 +148,14 @@ public class ShoppingAgentService {
                     modelTurn.turnResult().toolNames(),
                     modelTurn.turnResult().knowledgeSources().size(),
                     modelTurn.turnResult().orderDraft() != null);
-            return new AgentChatResponse(
+            AgentChatResponse response = new AgentChatResponse(
                     modelTurn.answer(),
                     properties.getModel(),
                     "SAFE_GROUNDED_ASSISTANT",
                     conversationId,
                     modelTurn.turnResult().orderDraft(),
                     modelTurn.turnResult().knowledgeSources());
+            return new ChatExecution(response, modelTurn.turnResult());
         } catch (AgentModelTimeoutException exception) {
             throw new BusinessException(
                     HttpStatus.GATEWAY_TIMEOUT,
@@ -219,6 +238,11 @@ public class ShoppingAgentService {
     private record ModelTurnResult(
             String answer,
             List<Long> candidateSkuIds,
+            AgentTurnContext.TurnResult turnResult) {
+    }
+
+    private record ChatExecution(
+            AgentChatResponse response,
             AgentTurnContext.TurnResult turnResult) {
     }
 }

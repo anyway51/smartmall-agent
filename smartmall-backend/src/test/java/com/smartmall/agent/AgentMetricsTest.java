@@ -4,6 +4,7 @@ import com.smartmall.agent.dto.AgentOrderDraftResponse;
 import com.smartmall.agent.knowledge.KnowledgeCitation;
 import com.smartmall.agent.observability.AgentMetrics;
 import com.smartmall.agent.tool.AgentTurnContext;
+import com.smartmall.agent.tool.AgentToolCallTrace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,7 +29,10 @@ class AgentMetricsTest {
         AgentTurnContext.TurnResult turn = new AgentTurnContext.TurnResult(
                 draft,
                 List.of(new KnowledgeCitation("Rules", "Payment", "payment-policy.md", 0.8)),
-                List.of("search_store_knowledge", "search_store_knowledge", "prepare_order_draft"));
+                List.of(
+                        new AgentToolCallTrace("search_store_knowledge", Map.of()),
+                        new AgentToolCallTrace("search_store_knowledge", Map.of()),
+                        new AgentToolCallTrace("prepare_order_draft", Map.of())));
 
         metrics.recordRequest("SUCCESS", Duration.ofMillis(25));
         metrics.recordTurn(turn);

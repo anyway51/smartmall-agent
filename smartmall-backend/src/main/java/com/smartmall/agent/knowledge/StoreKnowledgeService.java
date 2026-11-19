@@ -4,20 +4,14 @@ import com.smartmall.agent.config.AgentKnowledgeProperties;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.ResourceLoader;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class StoreKnowledgeService {
@@ -25,17 +19,21 @@ public class StoreKnowledgeService {
     private static final Logger log = LoggerFactory.getLogger(StoreKnowledgeService.class);
 
     private final AgentKnowledgeProperties properties;
-    private final LocalKnowledgeEmbeddingService embeddingService;
-    private final PathMatchingResourcePatternResolver resourceResolver;
+    private final KnowledgeDocumentLoader documentLoader;
+    private final KnowledgeChunker chunker;
+    private final KnowledgeIndex knowledgeIndex;
     private volatile List<KnowledgeChunk> chunks = List.of();
+    private volatile boolean available;
 
     public StoreKnowledgeService(
             AgentKnowledgeProperties properties,
-            LocalKnowledgeEmbeddingService embeddingService,
-            ResourceLoader resourceLoader) {
+            KnowledgeDocumentLoader documentLoader,
+            KnowledgeChunker chunker,
+            KnowledgeIndex knowledgeIndex) {
         this.properties = properties;
-        this.embeddingService = embeddingService;
-        this.resourceResolver = new PathMatchingResourcePatternResolver(resourceLoader);
+        this.documentLoader = documentLoader;
+        this.chunker = chunker;
+        this.knowledgeIndex = knowledgeIndex;
     }
 
     @PostConstruct
@@ -46,31 +44,55 @@ public class StoreKnowledgeService {
         }
         try {
             this.chunks = loadChunks();
-            log.info("Indexed {} SmartMall knowledge chunk(s)", chunks.size());
-        } catch (IOException exception) {
+            knowledgeIndex.synchronize(chunks);
+            this.available = true;
+            log.info("Indexed {} SmartMall knowledge chunk(s) with provider {}",
+                    chunks.size(), properties.getProvider());
+        } catch (IOException | RuntimeException exception) {
             this.chunks = List.of();
-            log.warn("Could not load SmartMall knowledge documents; RAG will return no evidence", exception);
+            this.available = false;
+            log.warn("Could not initialize SmartMall knowledge index; RAG will return no evidence: {}",
+                    exception.getMessage());
+            log.debug("SmartMall knowledge initialization failure details", exception);
         }
     }
 
     public KnowledgeSearchResponse search(String query, Integer requestedLimit) {
-        if (!properties.isEnabled() || !StringUtils.hasText(query) || chunks.isEmpty()) {
+        if (!properties.isEnabled() || !available || !StringUtils.hasText(query) || chunks.isEmpty()) {
             return new KnowledgeSearchResponse(query, false, List.of());
         }
 
-        float[] queryVector = embeddingService.embed(query);
         int limit = requestedLimit == null
                 ? properties.getTopK()
                 : Math.max(1, Math.min(5, requestedLimit));
-        List<KnowledgeMatch> matches = chunks.stream()
-                .map(chunk -> toMatch(chunk, embeddingService.cosine(queryVector, chunk.vector())))
-                .filter(match -> match.score() >= properties.getMinScore())
-                .sorted(Comparator.comparingDouble(KnowledgeMatch::score).reversed()
-                        .thenComparing(KnowledgeMatch::source)
-                        .thenComparing(KnowledgeMatch::section))
-                .limit(limit)
-                .toList();
-        return new KnowledgeSearchResponse(query, !matches.isEmpty(), matches);
+        try {
+            List<KnowledgeMatch> matches = knowledgeIndex.search(query, limit, properties.getMinScore());
+            return new KnowledgeSearchResponse(query, !matches.isEmpty(), matches);
+        } catch (RuntimeException exception) {
+            log.warn("SmartMall knowledge search failed; returning no evidence: {}", exception.getMessage());
+            log.debug("SmartMall knowledge search failure details", exception);
+            return new KnowledgeSearchResponse(query, false, List.of());
+        }
+    }
+
+    public KnowledgeSearchResponse searchForEvaluation(
+            String query,
+            int requestedLimit,
+            KnowledgeSearchStrategy strategy) {
+        if (!properties.isEnabled() || !available || !StringUtils.hasText(query) || chunks.isEmpty()) {
+            return new KnowledgeSearchResponse(query, false, List.of());
+        }
+        int limit = Math.max(1, Math.min(20, requestedLimit));
+        try {
+            List<KnowledgeMatch> matches = knowledgeIndex.search(
+                    query, limit, properties.getMinScore(), strategy);
+            return new KnowledgeSearchResponse(query, !matches.isEmpty(), matches);
+        } catch (RuntimeException exception) {
+            log.warn("SmartMall knowledge evaluation search failed; returning no evidence: {}",
+                    exception.getMessage());
+            log.debug("SmartMall knowledge evaluation search failure details", exception);
+            return new KnowledgeSearchResponse(query, false, List.of());
+        }
     }
 
     int indexedChunkCount() {
@@ -78,104 +100,29 @@ public class StoreKnowledgeService {
     }
 
     private List<KnowledgeChunk> loadChunks() throws IOException {
-        Resource[] resources = resourceResolver.getResources(properties.getLocationPattern());
         List<KnowledgeChunk> indexed = new ArrayList<>();
-        for (Resource resource : resources) {
-            String source = resource.getFilename() == null ? resource.getDescription() : resource.getFilename();
-            String markdown = resource.getContentAsString(StandardCharsets.UTF_8);
-            for (RawChunk raw : parseMarkdown(source, markdown)) {
-                String embeddingText = raw.title() + "\n" + raw.section() + "\n" + raw.content();
+        for (KnowledgeDocument document : documentLoader.load(properties.getLocationPattern())) {
+            for (KnowledgeChunkDraft draft : chunker.chunk(document)) {
+                String sectionPath = String.join(" / ", draft.sectionPath());
                 indexed.add(new KnowledgeChunk(
-                        contentId(source, raw.section(), raw.content()),
-                        raw.title(),
-                        raw.section(),
-                        source,
-                        raw.content(),
-                        embeddingService.embed(embeddingText)));
+                        stableChunkId(document.documentId(), sectionPath, draft.chunkIndex()),
+                        document.documentId(),
+                        draft.title(),
+                        draft.section(),
+                        sectionPath,
+                        draft.chunkIndex(),
+                        document.source(),
+                        document.version(),
+                        document.updatedAt(),
+                        draft.content(),
+                        KnowledgeHashing.sha256(draft.content())));
             }
         }
         return List.copyOf(indexed);
     }
 
-    private List<RawChunk> parseMarkdown(String source, String markdown) {
-        String title = source;
-        String section = "概述";
-        StringBuilder body = new StringBuilder();
-        List<RawChunk> parsed = new ArrayList<>();
-
-        for (String line : markdown.replace("\r\n", "\n").split("\n")) {
-            if (line.startsWith("# ")) {
-                flush(parsed, title, section, body);
-                title = line.substring(2).trim();
-                section = "概述";
-            } else if (line.startsWith("## ")) {
-                flush(parsed, title, section, body);
-                section = line.substring(3).trim();
-            } else {
-                body.append(line).append('\n');
-            }
-        }
-        flush(parsed, title, section, body);
-        return parsed;
-    }
-
-    private void flush(List<RawChunk> target, String title, String section, StringBuilder body) {
-        String content = body.toString().trim();
-        body.setLength(0);
-        if (!StringUtils.hasText(content)) {
-            return;
-        }
-        int maxLength = Math.max(200, properties.getMaxChunkCharacters());
-        StringBuilder current = new StringBuilder();
-        for (String paragraph : content.split("\\n\\s*\\n")) {
-            String normalized = paragraph.trim();
-            if (normalized.isEmpty()) {
-                continue;
-            }
-            if (current.length() > 0 && current.length() + normalized.length() + 2 > maxLength) {
-                target.add(new RawChunk(title, section, current.toString()));
-                current.setLength(0);
-            }
-            if (normalized.length() > maxLength) {
-                int start = 0;
-                while (start < normalized.length()) {
-                    int end = Math.min(normalized.length(), start + maxLength);
-                    target.add(new RawChunk(title, section, normalized.substring(start, end)));
-                    start = end;
-                }
-            } else {
-                if (current.length() > 0) {
-                    current.append("\n\n");
-                }
-                current.append(normalized);
-            }
-        }
-        if (current.length() > 0) {
-            target.add(new RawChunk(title, section, current.toString()));
-        }
-    }
-
-    private KnowledgeMatch toMatch(KnowledgeChunk chunk, double score) {
-        double rounded = Math.round(score * 10_000d) / 10_000d;
-        return new KnowledgeMatch(
-                chunk.title(),
-                chunk.section(),
-                chunk.source(),
-                chunk.content(),
-                rounded);
-    }
-
-    private String contentId(String source, String section, String content) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest((source + '\n' + section + '\n' + content)
-                    .getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
-    }
-
-    private record RawChunk(String title, String section, String content) {
+    private String stableChunkId(String documentId, String sectionPath, int chunkIndex) {
+        String identity = documentId + '\n' + sectionPath + '\n' + chunkIndex;
+        return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
     }
 }

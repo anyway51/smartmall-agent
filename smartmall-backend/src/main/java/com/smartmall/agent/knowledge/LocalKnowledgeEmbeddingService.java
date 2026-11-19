@@ -102,6 +102,12 @@ public class LocalKnowledgeEmbeddingService {
         concepts.put("account", new String[]{"账户", "账号", "密码", "登录", "安全", "account"});
         concepts.put("invoice", new String[]{"发票", "开票", "抬头", "invoice"});
         concepts.put("warranty", new String[]{"保修", "质保", "维修", "warranty"});
+        concepts.put("sku", new String[]{"sku", "商品规格", "具体规格", "颜色规格"});
+        concepts.put("agent", new String[]{"agent", "智能导购", "助手", "代替用户", "能力边界"});
+        concepts.put("keyboard", new String[]{"键盘", "机械轴", "剪刀脚", "数字小键盘", "keyboard"});
+        concepts.put("mouse", new String[]{"鼠标", "垂直握姿", "dpi", "回报率", "mouse"});
+        concepts.put("audio", new String[]{"耳机", "麦克风", "入耳", "头戴", "audio", "headset"});
+        concepts.put("recommendation", new String[]{"选购", "推荐", "怎么选", "适合", "对比", "recommend"});
         return Map.copyOf(concepts);
     }
 }

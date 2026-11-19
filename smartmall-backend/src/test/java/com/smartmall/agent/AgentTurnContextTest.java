@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,7 +21,7 @@ class AgentTurnContextTest {
         AgentRuntimeProperties properties = new AgentRuntimeProperties();
         AgentTurnContext context = new AgentTurnContext(properties);
         context.begin(2L, "conversation-123");
-        context.beforeToolCall("get_product_detail");
+        context.beforeToolCall("get_product_detail", Map.of("productId", 7L));
         AgentOrderDraftResponse draft = new AgentOrderDraftResponse(
                 "a".repeat(32), "conversation-123", 4L, 6L,
                 "Keyboard", "Quiet", 1, new BigDecimal("329"), new BigDecimal("329"),
@@ -35,6 +36,8 @@ class AgentTurnContextTest {
         assertThat(result.orderDraft()).isEqualTo(draft);
         assertThat(result.knowledgeSources()).containsExactly(citation);
         assertThat(result.toolNames()).containsExactly("get_product_detail");
+        assertThat(result.toolCalls()).hasSize(1);
+        assertThat(result.toolCalls().get(0).arguments()).containsEntry("productId", 7L);
         assertThatThrownBy(context::requireIdentity).isInstanceOf(IllegalStateException.class);
     }
 

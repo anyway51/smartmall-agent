@@ -25,7 +25,9 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class ShoppingAgentTools {
@@ -68,7 +70,7 @@ public class ShoppingAgentTools {
     public AgentToolResult<List<ProductSummaryResponse>> searchProducts(
             @ToolParam(required = false, description = "Optional product name keyword, such as keyboard")
             String keyword) {
-        turnContext.beforeToolCall("search_products");
+        turnContext.beforeToolCall("search_products", arguments("keyword", keyword));
         if (keyword != null && keyword.length() > 100) {
             return AgentToolResult.failure("INVALID_KEYWORD", "Product search keyword must not exceed 100 characters.");
         }
@@ -85,7 +87,7 @@ public class ShoppingAgentTools {
                     + "SKU names and prices. This tool is read-only.")
     public AgentToolResult<ProductDetailResponse> getProductDetail(
             @ToolParam(description = "The positive SmartMall product ID") long productId) {
-        turnContext.beforeToolCall("get_product_detail");
+        turnContext.beforeToolCall("get_product_detail", arguments("productId", productId));
         if (productId <= 0) {
             return AgentToolResult.failure("INVALID_PRODUCT_ID", "Product ID must be positive.");
         }
@@ -106,7 +108,7 @@ public class ShoppingAgentTools {
                     + "Use a SKU ID returned by get_product_detail. This tool is read-only.")
     public AgentToolResult<InventoryResponse> getInventory(
             @ToolParam(description = "The positive SmartMall SKU ID") long skuId) {
-        turnContext.beforeToolCall("get_inventory");
+        turnContext.beforeToolCall("get_inventory", arguments("skuId", skuId));
         if (skuId <= 0) {
             return AgentToolResult.failure("INVALID_SKU_ID", "SKU ID must be positive.");
         }
@@ -135,7 +137,12 @@ public class ShoppingAgentTools {
             @ToolParam(required = false, description = "Optional intended use case") String useCase,
             @ToolParam(required = false, description = "Optional comma-separated customer preferences") String preferences,
             @ToolParam(required = false, description = "Number of results from 1 to 5; defaults to 3") Integer limit) {
-        turnContext.beforeToolCall("recommend_products");
+        turnContext.beforeToolCall("recommend_products", arguments(
+                "category", category,
+                "maxBudget", maxBudget,
+                "useCase", useCase,
+                "preferences", preferences,
+                "limit", limit));
         if (!hasText(category) && maxBudget == null && !hasText(useCase) && !hasText(preferences)) {
             return AgentToolResult.failure(
                     "RECOMMENDATION_CRITERIA_REQUIRED",
@@ -166,7 +173,7 @@ public class ShoppingAgentTools {
                     + "attributes. Only compare SKU IDs returned by SmartMall tools. This tool is read-only.")
     public AgentToolResult<List<SkuComparisonResponse>> compareSkus(
             @ToolParam(description = "Two to four SmartMall SKU IDs") List<Long> skuIds) {
-        turnContext.beforeToolCall("compare_skus");
+        turnContext.beforeToolCall("compare_skus", arguments("skuIds", skuIds));
         if (skuIds == null || skuIds.size() > 4
                 || skuIds.stream().anyMatch(id -> id == null || id <= 0)
                 || skuIds.stream().distinct().count() < 2) {
@@ -188,7 +195,7 @@ public class ShoppingAgentTools {
     public AgentToolResult<List<ProductRecommendationResponse>> findSkuAlternatives(
             @ToolParam(description = "The SmartMall SKU ID that needs an alternative") long skuId,
             @ToolParam(required = false, description = "Number of alternatives from 1 to 5; defaults to 3") Integer limit) {
-        turnContext.beforeToolCall("find_sku_alternatives");
+        turnContext.beforeToolCall("find_sku_alternatives", arguments("skuId", skuId, "limit", limit));
         if (skuId <= 0) {
             return AgentToolResult.failure("INVALID_SKU_ID", "SKU ID must be positive.");
         }
@@ -212,7 +219,7 @@ public class ShoppingAgentTools {
             description = "List orders belonging to the currently authenticated user. The user identity comes from "
                     + "the trusted backend context and is never a model parameter. This tool is read-only.")
     public AgentToolResult<List<OrderResponse>> listMyOrders() {
-        turnContext.beforeToolCall("list_my_orders");
+        turnContext.beforeToolCall("list_my_orders", arguments());
         AgentTurnContext.Identity identity = turnContext.requireIdentity();
         List<OrderResponse> orders = orderService.list(identity.userId());
         return AgentToolResult.success(
@@ -226,7 +233,7 @@ public class ShoppingAgentTools {
                     + "comes from the trusted backend context and is never a model parameter. This tool is read-only.")
     public AgentToolResult<OrderResponse> getMyOrder(
             @ToolParam(description = "The positive SmartMall order ID") long orderId) {
-        turnContext.beforeToolCall("get_my_order");
+        turnContext.beforeToolCall("get_my_order", arguments("orderId", orderId));
         if (orderId <= 0) {
             return AgentToolResult.failure("INVALID_ORDER_ID", "Order ID must be positive.");
         }
@@ -249,7 +256,7 @@ public class ShoppingAgentTools {
     public AgentToolResult<AgentOrderDraftResponse> prepareOrderDraft(
             @ToolParam(description = "A positive SKU ID previously returned by a SmartMall tool") long skuId,
             @ToolParam(description = "Requested quantity from 1 to 99") int quantity) {
-        turnContext.beforeToolCall("prepare_order_draft");
+        turnContext.beforeToolCall("prepare_order_draft", arguments("skuId", skuId, "quantity", quantity));
         if (skuId <= 0 || quantity < 1 || quantity > 99) {
             return AgentToolResult.failure(
                     "INVALID_DRAFT_REQUEST", "SKU ID must be positive and quantity must be between 1 and 99.");
@@ -276,7 +283,7 @@ public class ShoppingAgentTools {
     public AgentToolResult<PersonalizedRecommendationResult> recommendForMe(
             @ToolParam(required = false, description = "Number of recommendations from 1 to 5; defaults to 3")
             Integer limit) {
-        turnContext.beforeToolCall("recommend_for_me");
+        turnContext.beforeToolCall("recommend_for_me", arguments("limit", limit));
         if (invalidLimit(limit)) {
             return AgentToolResult.failure("INVALID_LIMIT", "Recommendation limit must be between 1 and 5.");
         }
@@ -300,7 +307,7 @@ public class ShoppingAgentTools {
                     + "The tool never invents shipment, refund, or fulfillment progress and is read-only.")
     public AgentToolResult<OrderStatusExplanationResponse> explainMyOrderStatus(
             @ToolParam(description = "The positive SmartMall order ID") long orderId) {
-        turnContext.beforeToolCall("explain_my_order_status");
+        turnContext.beforeToolCall("explain_my_order_status", arguments("orderId", orderId));
         if (orderId <= 0) {
             return AgentToolResult.failure("INVALID_ORDER_ID", "Order ID must be positive.");
         }
@@ -325,7 +332,8 @@ public class ShoppingAgentTools {
             @ToolParam(description = "The source order ID belonging to the authenticated user") long orderId,
             @ToolParam(description = "The SKU ID that must exist in the source order") long skuId,
             @ToolParam(required = false, description = "Optional new quantity from 1 to 99") Integer quantity) {
-        turnContext.beforeToolCall("prepare_repurchase_draft");
+        turnContext.beforeToolCall("prepare_repurchase_draft", arguments(
+                "orderId", orderId, "skuId", skuId, "quantity", quantity));
         if (orderId <= 0 || skuId <= 0 || (quantity != null && (quantity < 1 || quantity > 99))) {
             return AgentToolResult.failure(
                     "INVALID_REPURCHASE_REQUEST",
@@ -348,20 +356,21 @@ public class ShoppingAgentTools {
     @Tool(
             name = "search_store_knowledge",
             description = "Search grounded SmartMall policy documents for shipping, payment, order cancellation, "
-                    + "returns, refunds, account security, invoices or warranty questions. Use this tool for store "
-                    + "rules only. Do not use it for live products, prices, inventory, orders or payments. Cite only "
+                    + "returns, refunds, account security, invoices or warranty questions, and SmartMall product "
+                    + "selection guides for general concepts. Do not use it for live products, prices, inventory, "
+                    + "orders or payments. Cite only "
                     + "the returned title, section and source. If grounded is false, say the policy is unavailable "
                     + "instead of answering from model knowledge. This tool is read-only.")
     public AgentToolResult<KnowledgeSearchResponse> searchStoreKnowledge(
             @ToolParam(description = "The customer's complete question about a SmartMall policy") String question,
             @ToolParam(required = false, description = "Number of evidence chunks from 1 to 5; defaults to 3")
             Integer limit) {
-        turnContext.beforeToolCall("search_store_knowledge");
+        turnContext.beforeToolCall("search_store_knowledge", arguments("question", question, "limit", limit));
         if (!hasText(question)) {
-            return AgentToolResult.failure("KNOWLEDGE_QUERY_REQUIRED", "Provide a non-empty policy question.");
+            return AgentToolResult.failure("KNOWLEDGE_QUERY_REQUIRED", "Provide a non-empty knowledge question.");
         }
         if (question.length() > 500) {
-            return AgentToolResult.failure("KNOWLEDGE_QUERY_TOO_LONG", "Policy question must not exceed 500 characters.");
+            return AgentToolResult.failure("KNOWLEDGE_QUERY_TOO_LONG", "Knowledge question must not exceed 500 characters.");
         }
         if (invalidLimit(limit)) {
             return AgentToolResult.failure("INVALID_LIMIT", "Knowledge result limit must be between 1 and 5.");
@@ -371,8 +380,8 @@ public class ShoppingAgentTools {
                 .map(match -> match.citation())
                 .toList());
         String message = result.grounded()
-                ? "Found grounded SmartMall policy evidence. Answer only from these chunks and cite their sources."
-                : "No sufficiently relevant SmartMall policy evidence was found. Say that the policy is unavailable.";
+                ? "Found grounded SmartMall knowledge evidence. Answer only from these chunks and cite their sources."
+                : "No sufficiently relevant SmartMall knowledge evidence was found. Say that the information is unavailable.";
         return AgentToolResult.success(message, result);
     }
 
@@ -386,5 +395,13 @@ public class ShoppingAgentTools {
 
     private boolean tooLong(String value, int maximum) {
         return value != null && value.length() > maximum;
+    }
+
+    private Map<String, Object> arguments(Object... pairs) {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        for (int index = 0; index < pairs.length; index += 2) {
+            arguments.put(String.valueOf(pairs[index]), pairs[index + 1]);
+        }
+        return arguments;
     }
 }

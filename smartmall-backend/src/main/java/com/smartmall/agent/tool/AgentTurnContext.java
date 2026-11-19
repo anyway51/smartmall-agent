@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -24,14 +25,18 @@ public class AgentTurnContext {
     }
 
     public void beforeToolCall(String toolName) {
+        beforeToolCall(toolName, Map.of());
+    }
+
+    public void beforeToolCall(String toolName, Map<String, Object> arguments) {
         Turn turn = requireTurn();
-        if (turn.toolNames.size() >= properties.getMaxToolCalls()) {
+        if (turn.toolCalls.size() >= properties.getMaxToolCalls()) {
             throw new AgentToolCallLimitExceededException(properties.getMaxToolCalls());
         }
-        List<String> toolNames = new ArrayList<>(turn.toolNames);
-        toolNames.add(toolName);
+        List<AgentToolCallTrace> toolCalls = new ArrayList<>(turn.toolCalls);
+        toolCalls.add(new AgentToolCallTrace(toolName, arguments));
         currentTurn.set(new Turn(
-                turn.userId, turn.conversationId, turn.draft, turn.knowledgeSources, List.copyOf(toolNames)));
+                turn.userId, turn.conversationId, turn.draft, turn.knowledgeSources, List.copyOf(toolCalls)));
     }
 
     public Identity requireIdentity() {
@@ -44,7 +49,7 @@ public class AgentTurnContext {
         if (turn == null) {
             throw new IllegalStateException("Agent order draft was prepared outside an Agent turn");
         }
-        currentTurn.set(new Turn(turn.userId, turn.conversationId, draft, turn.knowledgeSources, turn.toolNames));
+        currentTurn.set(new Turn(turn.userId, turn.conversationId, draft, turn.knowledgeSources, turn.toolCalls));
     }
 
     public void recordKnowledgeSources(List<KnowledgeCitation> sources) {
@@ -60,7 +65,7 @@ public class AgentTurnContext {
                 combined.add(source);
             }
         }
-        currentTurn.set(new Turn(turn.userId, turn.conversationId, turn.draft, List.copyOf(combined), turn.toolNames));
+        currentTurn.set(new Turn(turn.userId, turn.conversationId, turn.draft, List.copyOf(combined), turn.toolCalls));
     }
 
     public Optional<AgentOrderDraftResponse> finish() {
@@ -72,7 +77,7 @@ public class AgentTurnContext {
         currentTurn.remove();
         return turn == null
                 ? new TurnResult(null, List.of(), List.of())
-                : new TurnResult(turn.draft, turn.knowledgeSources, turn.toolNames);
+                : new TurnResult(turn.draft, turn.knowledgeSources, turn.toolCalls);
     }
 
     private Turn requireTurn() {
@@ -89,10 +94,14 @@ public class AgentTurnContext {
     public record TurnResult(
             AgentOrderDraftResponse orderDraft,
             List<KnowledgeCitation> knowledgeSources,
-            List<String> toolNames) {
+            List<AgentToolCallTrace> toolCalls) {
 
         public TurnResult(AgentOrderDraftResponse orderDraft, List<KnowledgeCitation> knowledgeSources) {
             this(orderDraft, knowledgeSources, List.of());
+        }
+
+        public List<String> toolNames() {
+            return toolCalls.stream().map(AgentToolCallTrace::name).toList();
         }
     }
 
@@ -101,6 +110,6 @@ public class AgentTurnContext {
             String conversationId,
             AgentOrderDraftResponse draft,
             List<KnowledgeCitation> knowledgeSources,
-            List<String> toolNames) {
+            List<AgentToolCallTrace> toolCalls) {
     }
 }
