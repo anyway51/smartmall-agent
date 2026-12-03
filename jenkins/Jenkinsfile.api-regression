@@ -80,13 +80,12 @@ pipeline {
             }
         }
 
-        stage('Start Test Environment') {
+        stage('Start Test Dependencies') {
             steps {
                 withCredentials([
                     file(credentialsId: 'smartmall-backend-ci-env', variable: 'BACKEND_ENV_FILE')
                 ]) {
                     bat 'docker compose --env-file "%BACKEND_ENV_FILE%" -f smartmall-backend\\compose.yaml up -d --wait --wait-timeout 180'
-                    powershell '$jar = Get-ChildItem -LiteralPath smartmall-backend\\target -Filter "smartmall-backend-*.jar" | Select-Object -First 1; if (-not $jar) { throw "Spring Boot JAR was not produced" }; .\\jenkins\\scripts\\Start-SmartMallBackend.ps1 -EnvFile $env:BACKEND_ENV_FILE -JarPath $jar.FullName -PidFile $env:BACKEND_PID -ServerPort 18080 -BaseUrl $env:BACKEND_BASE_URL'
                 }
             }
         }
@@ -94,16 +93,22 @@ pipeline {
         stage('API Regression Tests') {
             steps {
                 withCredentials([
+                    file(credentialsId: 'smartmall-backend-ci-env', variable: 'BACKEND_ENV_FILE'),
                     file(credentialsId: 'smartmall-test-ci-env', variable: 'TEST_ENV_FILE')
                 ]) {
                     powershell '''
-                        . .\\jenkins\\scripts\\Import-DotEnv.ps1
-                        Import-DotEnv -Path $env:TEST_ENV_FILE
-                        $env:SMARTMALL_BASE_URL = $env:BACKEND_BASE_URL
-                        & "$env:API_VENV\\Scripts\\python.exe" -m pytest smartmall-test\\tests -m "not fault" -v `
-                            --junitxml=smartmall-test\\reports\\api-regression.xml `
-                            --html=smartmall-test\\reports\\api-regression.html `
-                            --self-contained-html
+                        $jar = Get-ChildItem -LiteralPath smartmall-backend\\target -Filter "smartmall-backend-*.jar" |
+                            Where-Object { $_.Name -notlike "*.original" } |
+                            Select-Object -First 1
+                        if (-not $jar) { throw "Spring Boot JAR was not produced" }
+                        .\\jenkins\\scripts\\Invoke-SmartMallApiRegression.ps1 `
+                            -BackendEnvFile $env:BACKEND_ENV_FILE `
+                            -TestEnvFile $env:TEST_ENV_FILE `
+                            -JarPath $jar.FullName `
+                            -PythonPath "$env:API_VENV\\Scripts\\python.exe" `
+                            -PidFile $env:BACKEND_PID `
+                            -ServerPort 18080 `
+                            -BaseUrl $env:BACKEND_BASE_URL
                         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
                     '''
                 }
