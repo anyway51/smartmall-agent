@@ -5,3 +5,5 @@ python-dotenv>=1.1,<2
 setuptools>=68,<81
 redis>=7.4,<9
 pika>=1.4,<2
+pytest-html>=4.1,<5
+Markdown>=3.7,<4

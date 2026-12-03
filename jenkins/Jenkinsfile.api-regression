@@ -1,0 +1,125 @@
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    parameters {
+        booleanParam(
+            name: 'STOP_DEPENDENCIES_AFTER_RUN',
+            defaultValue: false,
+            description: '构建结束后停止 Docker 测试依赖；本机共享开发环境建议保持不勾选。'
+        )
+    }
+
+    tools {
+        jdk 'jdk17'
+        maven 'maven-3.9.9'
+    }
+
+    environment {
+        PYTHONUTF8 = '1'
+        API_VENV = 'smartmall-test\\.venv-api-ci'
+        BACKEND_PID = 'smartmall-backend.pid'
+        BACKEND_BASE_URL = 'http://localhost:18080'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Verify Toolchain') {
+            steps {
+                bat 'java -version'
+                bat 'mvn -version'
+                bat 'python --version'
+                bat 'docker version'
+                bat 'docker compose version'
+            }
+        }
+
+        stage('Prepare Python Environment') {
+            steps {
+                bat 'if not exist "%API_VENV%\\Scripts\\python.exe" python -m venv "%API_VENV%"'
+                bat '"%API_VENV%\\Scripts\\python.exe" -m pip install --disable-pip-version-check -r smartmall-test\\requirements.txt'
+            }
+        }
+
+        stage('Build Backend') {
+            steps {
+                dir('smartmall-backend') {
+                    bat 'mvn -B -ntp "-Dmaven.repo.local=.m2/repository" -DskipTests clean package'
+                }
+            }
+        }
+
+        stage('Start Test Environment') {
+            steps {
+                withCredentials([
+                    file(credentialsId: 'smartmall-backend-ci-env', variable: 'BACKEND_ENV_FILE')
+                ]) {
+                    bat 'docker compose --env-file "%BACKEND_ENV_FILE%" -f smartmall-backend\\compose.yaml up -d --wait --wait-timeout 180'
+                    powershell '$jar = Get-ChildItem -LiteralPath smartmall-backend\\target -Filter "smartmall-backend-*.jar" | Select-Object -First 1; if (-not $jar) { throw "Spring Boot JAR was not produced" }; .\\jenkins\\scripts\\Start-SmartMallBackend.ps1 -EnvFile $env:BACKEND_ENV_FILE -JarPath $jar.FullName -PidFile $env:BACKEND_PID -ServerPort 18080 -BaseUrl $env:BACKEND_BASE_URL'
+                }
+            }
+        }
+
+        stage('API Regression Tests') {
+            steps {
+                withCredentials([
+                    file(credentialsId: 'smartmall-test-ci-env', variable: 'TEST_ENV_FILE')
+                ]) {
+                    powershell '''
+                        . .\\jenkins\\scripts\\Import-DotEnv.ps1
+                        Import-DotEnv -Path $env:TEST_ENV_FILE
+                        $env:SMARTMALL_BASE_URL = $env:BACKEND_BASE_URL
+                        & "$env:API_VENV\\Scripts\\python.exe" -m pytest smartmall-test\\tests -m "not fault" -v `
+                            --junitxml=smartmall-test\\reports\\api-regression.xml `
+                            --html=smartmall-test\\reports\\api-regression.html `
+                            --self-contained-html
+                        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            powershell 'if (Test-Path -LiteralPath .\\jenkins\\scripts\\Stop-SmartMallBackend.ps1) { .\\jenkins\\scripts\\Stop-SmartMallBackend.ps1 -PidFile $env:BACKEND_PID }'
+
+            junit allowEmptyResults: true,
+                testResults: 'smartmall-test/reports/api-regression.xml'
+
+            publishHTML target: [
+                allowMissing: true,
+                alwaysLinkToLastBuild: true,
+                keepAll: true,
+                reportDir: 'smartmall-test/reports',
+                reportFiles: 'api-regression.html',
+                reportName: 'API Regression Report'
+            ]
+
+            archiveArtifacts allowEmptyArchive: true,
+                artifacts: 'smartmall-test/reports/api-regression.*,smartmall-backend.stdout.log,smartmall-backend.stderr.log',
+                fingerprint: true
+
+            script {
+                if (params.STOP_DEPENDENCIES_AFTER_RUN) {
+                    withCredentials([
+                        file(credentialsId: 'smartmall-backend-ci-env', variable: 'BACKEND_ENV_FILE')
+                    ]) {
+                        bat 'docker compose --env-file "%BACKEND_ENV_FILE%" -f smartmall-backend\\compose.yaml down'
+                    }
+                }
+            }
+        }
+    }
+}

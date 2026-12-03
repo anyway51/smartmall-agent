@@ -31,6 +31,9 @@ allure-report/
 jmeter-results/
 smartmall-test/reports/agent-evaluation/*.json
 smartmall-test/reports/agent-evaluation/*.md
+smartmall-test/reports/agent-evaluation/*.html
+smartmall-test/reports/*.xml
+smartmall-test/reports/*.html
 
 # Local work products
 .tmp/

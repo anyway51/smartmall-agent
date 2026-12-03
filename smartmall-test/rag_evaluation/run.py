@@ -278,14 +278,45 @@ def _replace_placeholders(value: Any, placeholders: dict[str, str]) -> Any:
 
 
 def _write_report(output: Path, report: dict[str, Any]) -> None:
+    from markdown import markdown
+
     output.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     json_path = output / f"smartmall-agent-evaluation-{stamp}.json"
     markdown_path = output / f"smartmall-agent-evaluation-{stamp}.md"
+    html_path = output / "index.html"
+    markdown_report = render_markdown(report)
     json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    markdown_path.write_text(render_markdown(report), encoding="utf-8")
+    markdown_path.write_text(markdown_report, encoding="utf-8")
+    html_path.write_text(
+        _render_html(markdown(markdown_report, extensions=["tables", "fenced_code"])),
+        encoding="utf-8",
+    )
     print(f"JSON report: {json_path}")
     print(f"Markdown report: {markdown_path}")
+    print(f"HTML report: {html_path}")
+
+
+def _render_html(body: str) -> str:
+    return f"""<!doctype html>
+<html lang=\"zh-CN\">
+<head>
+  <meta charset=\"utf-8\">
+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
+  <title>SmartMall Agent 与 RAG 固定配置评估报告</title>
+  <style>
+    body {{ color: #1f2937; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; line-height: 1.6; margin: 0 auto; max-width: 1500px; padding: 32px; }}
+    h1, h2, h3 {{ color: #111827; }}
+    table {{ border-collapse: collapse; display: block; margin: 16px 0 28px; overflow-x: auto; width: 100%; }}
+    th, td {{ border: 1px solid #d1d5db; padding: 8px 10px; text-align: left; white-space: nowrap; }}
+    th {{ background: #f3f4f6; }}
+    code {{ background: #f3f4f6; border-radius: 4px; padding: 2px 5px; }}
+    li {{ margin: 4px 0; }}
+  </style>
+</head>
+<body>{body}</body>
+</html>
+"""
 
 
 if __name__ == "__main__":

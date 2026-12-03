@@ -1,0 +1,141 @@
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        skipDefaultCheckout(true)
+        timeout(time: 90, unit: 'MINUTES')
+    }
+
+    parameters {
+        booleanParam(
+            name: 'CONFIRM_EXTERNAL_API_USAGE',
+            defaultValue: false,
+            description: '必须勾选。完整评测会发起约270次检索请求和约34次模型对话，并可能产生API费用。'
+        )
+        booleanParam(
+            name: 'RETRIEVAL_ONLY',
+            defaultValue: false,
+            description: '只运行90题、3种策略的RAG检索评测，不运行30个Agent行为场景。'
+        )
+        booleanParam(
+            name: 'STOP_DEPENDENCIES_AFTER_RUN',
+            defaultValue: false,
+            description: '构建结束后停止 Docker 测试依赖；本机共享开发环境建议保持不勾选。'
+        )
+    }
+
+    tools {
+        jdk 'jdk17'
+        maven 'maven-3.9.9'
+    }
+
+    environment {
+        PYTHONUTF8 = '1'
+        AI_VENV = 'smartmall-test\\.venv-ai-ci'
+        BACKEND_PID = 'smartmall-ai-backend.pid'
+        BACKEND_BASE_URL = 'http://localhost:18081'
+        AI_REPORT_DIR = 'smartmall-test\\reports\\agent-evaluation'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Confirm External API Usage') {
+            steps {
+                script {
+                    if (!params.CONFIRM_EXTERNAL_API_USAGE) {
+                        error('未确认外部 API 用量。请使用 Build with Parameters，勾选 CONFIRM_EXTERNAL_API_USAGE 后再运行。')
+                    }
+                }
+            }
+        }
+
+        stage('Prepare Toolchain') {
+            steps {
+                bat 'java -version'
+                bat 'mvn -version'
+                bat 'python --version'
+                bat 'docker compose version'
+                bat 'if not exist "%AI_VENV%\\Scripts\\python.exe" python -m venv "%AI_VENV%"'
+                bat '"%AI_VENV%\\Scripts\\python.exe" -m pip install --disable-pip-version-check -r smartmall-test\\requirements.txt'
+            }
+        }
+
+        stage('Build Backend') {
+            steps {
+                dir('smartmall-backend') {
+                    bat 'mvn -B -ntp "-Dmaven.repo.local=.m2/repository" -DskipTests clean package'
+                }
+            }
+        }
+
+        stage('Start AI Evaluation Environment') {
+            steps {
+                withCredentials([
+                    file(credentialsId: 'smartmall-ai-backend-env', variable: 'BACKEND_ENV_FILE')
+                ]) {
+                    bat 'docker compose --env-file "%BACKEND_ENV_FILE%" -f smartmall-backend\\compose.yaml up -d --wait --wait-timeout 180'
+                    powershell '$jar = Get-ChildItem -LiteralPath smartmall-backend\\target -Filter "smartmall-backend-*.jar" | Select-Object -First 1; if (-not $jar) { throw "Spring Boot JAR was not produced" }; .\\jenkins\\scripts\\Start-SmartMallBackend.ps1 -EnvFile $env:BACKEND_ENV_FILE -JarPath $jar.FullName -PidFile $env:BACKEND_PID -ServerPort 18081 -BaseUrl $env:BACKEND_BASE_URL -HealthTimeoutSeconds 300'
+                }
+            }
+        }
+
+        stage('RAG and Agent Evaluation') {
+            steps {
+                withCredentials([
+                    file(credentialsId: 'smartmall-test-ci-env', variable: 'TEST_ENV_FILE')
+                ]) {
+                    powershell '''
+                        . .\\jenkins\\scripts\\Import-DotEnv.ps1
+                        Import-DotEnv -Path $env:TEST_ENV_FILE
+                        $env:SMARTMALL_BASE_URL = $env:BACKEND_BASE_URL
+                        $arguments = @(
+                            'smartmall-test\\rag_evaluation\\run.py',
+                            '--output', $env:AI_REPORT_DIR
+                        )
+                        if ($env:RETRIEVAL_ONLY -eq 'true') {
+                            $arguments += '--retrieval-only'
+                        }
+                        & "$env:AI_VENV\\Scripts\\python.exe" @arguments
+                        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            powershell 'if (Test-Path -LiteralPath .\\jenkins\\scripts\\Stop-SmartMallBackend.ps1) { .\\jenkins\\scripts\\Stop-SmartMallBackend.ps1 -PidFile $env:BACKEND_PID }'
+
+            publishHTML target: [
+                allowMissing: true,
+                alwaysLinkToLastBuild: true,
+                keepAll: true,
+                reportDir: 'smartmall-test/reports/agent-evaluation',
+                reportFiles: 'index.html',
+                reportName: 'Agent Evaluation Report'
+            ]
+
+            archiveArtifacts allowEmptyArchive: true,
+                artifacts: 'smartmall-test/reports/agent-evaluation/*,smartmall-backend.stdout.log,smartmall-backend.stderr.log',
+                fingerprint: true
+
+            script {
+                if (params.STOP_DEPENDENCIES_AFTER_RUN) {
+                    withCredentials([
+                        file(credentialsId: 'smartmall-ai-backend-env', variable: 'BACKEND_ENV_FILE')
+                    ]) {
+                        bat 'docker compose --env-file "%BACKEND_ENV_FILE%" -f smartmall-backend\\compose.yaml down'
+                    }
+                }
+            }
+        }
+    }
+}

@@ -39,18 +39,12 @@ pipeline {
                     bat 'mvn -B -ntp "-Dmaven.repo.local=.m2/repository" clean verify'
                 }
             }
-            post {
-                always {
-                    junit allowEmptyResults: true,
-                        testResults: 'smartmall-backend/target/surefire-reports/*.xml'
-                }
-            }
         }
 
         stage('Python Offline Tests') {
             steps {
                 dir('smartmall-test') {
-                    bat 'python -m unittest rag_evaluation.tests.test_datasets rag_evaluation.tests.test_evaluator -v'
+                    bat 'python tools\\run_offline_tests.py --output reports\\python-offline.xml'
                 }
             }
         }
@@ -58,6 +52,9 @@ pipeline {
 
     post {
         always {
+            junit allowEmptyResults: true,
+                testResults: 'smartmall-backend/target/surefire-reports/*.xml,smartmall-test/reports/python-offline.xml'
+
             publishHTML target: [
                 allowMissing: true,
                 alwaysLinkToLastBuild: true,
