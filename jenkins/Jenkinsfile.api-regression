@@ -9,6 +9,11 @@ pipeline {
     }
 
     parameters {
+        string(
+            name: 'PIP_PROXY_URL',
+            defaultValue: 'http://127.0.0.1:7890',
+            description: 'pip 下载依赖使用的代理；当前 FIClash 默认端口为 7890，不使用代理时留空。'
+        )
         booleanParam(
             name: 'STOP_DEPENDENCIES_AFTER_RUN',
             defaultValue: false,
@@ -48,7 +53,22 @@ pipeline {
         stage('Prepare Python Environment') {
             steps {
                 bat 'if not exist "%API_VENV%\\Scripts\\python.exe" python -m venv "%API_VENV%"'
-                bat '"%API_VENV%\\Scripts\\python.exe" -m pip install --disable-pip-version-check -r smartmall-test\\requirements.txt'
+                bat 'if not exist ".jenkins-tmp" mkdir ".jenkins-tmp"'
+                bat 'if not exist ".pip-cache" mkdir ".pip-cache"'
+                script {
+                    def workspacePath = pwd()
+                    withEnv([
+                        "TMP=${workspacePath}\\.jenkins-tmp",
+                        "TEMP=${workspacePath}\\.jenkins-tmp",
+                        "PIP_CACHE_DIR=${workspacePath}\\.pip-cache",
+                        "PIP_PROXY=${params.PIP_PROXY_URL ?: ''}",
+                        'NO_PROXY=localhost,127.0.0.1'
+                    ]) {
+                        retry(3) {
+                            bat '"%API_VENV%\\Scripts\\python.exe" -m pip install --disable-pip-version-check --timeout 120 --retries 5 -r smartmall-test\\requirements.txt'
+                        }
+                    }
+                }
             }
         }
 

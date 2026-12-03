@@ -19,11 +19,16 @@ target/
 # Python
 .venv/
 venv/
+smartmall-test/.venv-api-ci/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Jenkins local caches
+.jenkins-tmp/
+.pip-cache/
 
 # Test reports
 allure-results/
