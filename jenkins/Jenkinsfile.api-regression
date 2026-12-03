@@ -61,7 +61,7 @@ pipeline {
                         "TMP=${workspacePath}\\.jenkins-tmp",
                         "TEMP=${workspacePath}\\.jenkins-tmp",
                         "PIP_CACHE_DIR=${workspacePath}\\.pip-cache",
-                        "PIP_PROXY=${params.PIP_PROXY_URL ?: ''}",
+                        "PIP_PROXY=${params.PIP_PROXY_URL?.trim() ? params.PIP_PROXY_URL.trim() : 'http://127.0.0.1:7890'}",
                         'NO_PROXY=localhost,127.0.0.1'
                     ]) {
                         retry(3) {
